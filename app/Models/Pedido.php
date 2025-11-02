@@ -14,6 +14,7 @@ class Pedido extends Model
     protected $fillable = [
         'id_usuario',
         'id_endereco',
+        'id_modalidade_frete',
         'id_cupom',
         'valor_subtotal',
         'valor_frete',
@@ -54,6 +55,11 @@ class Pedido extends Model
     public function cupom()
     {
         return $this->belongsTo(Cupom::class, 'id_cupom');
+    }
+
+    public function modalidadeFrete()
+    {
+        return $this->belongsTo(ModalidadeFrete::class, 'id_modalidade_frete');
     }
 
     public function itens()

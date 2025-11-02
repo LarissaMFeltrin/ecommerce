@@ -72,6 +72,9 @@ Route::middleware('auth')->group(function () {
     // Endereços
     Route::post('/enderecos/buscar-cep', [PedidoController::class, 'buscarCep'])->name('enderecos.buscar-cep');
     Route::post('/enderecos', [PedidoController::class, 'salvarEndereco'])->name('enderecos.store');
+    
+    // Frete
+    Route::post('/frete/calcular', [PedidoController::class, 'calcularFrete'])->name('frete.calcular');
 });
 
 // Rotas de administrador
@@ -131,6 +134,16 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // Configurações
     Route::get('/configuracoes', [AdminController::class, 'configuracoes'])->name('configuracoes.index');
     Route::post('/configuracoes', [AdminController::class, 'salvarConfiguracoes'])->name('configuracoes.store');
+
+    // Transportadoras
+    Route::get('/transportadoras', [AdminController::class, 'transportadoras'])->name('transportadoras.index');
+    Route::get('/transportadoras/criar', [AdminController::class, 'criarTransportadora'])->name('transportadoras.create');
+    Route::post('/transportadoras', [AdminController::class, 'salvarTransportadora'])->name('transportadoras.store');
+    Route::get('/transportadoras/{transportadora}/editar', [AdminController::class, 'editarTransportadora'])->name('transportadoras.edit');
+    Route::put('/transportadoras/{transportadora}', [AdminController::class, 'atualizarTransportadora'])->name('transportadoras.update');
+    Route::get('/transportadoras/{transportadora}/modalidades', [AdminController::class, 'modalidadesFrete'])->name('transportadoras.modalidades');
+    Route::post('/transportadoras/{transportadora}/modalidades', [AdminController::class, 'salvarModalidadeFrete'])->name('transportadoras.modalidades.store');
+    Route::put('/modalidades-frete/{modalidadeFrete}', [AdminController::class, 'atualizarModalidadeFrete'])->name('modalidades-frete.update');
 });
 
 // Webhook para notificações de pagamento (não requer autenticação)

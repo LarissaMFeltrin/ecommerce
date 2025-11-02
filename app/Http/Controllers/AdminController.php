@@ -16,6 +16,8 @@ use App\Models\Categoria;
 use App\Models\Avaliacao;
 use App\Models\Administrador;
 use App\Models\Pagamento;
+use App\Models\Transportadora;
+use App\Models\ModalidadeFrete;
 
 class AdminController extends Controller
 {
@@ -719,5 +721,148 @@ class AdminController extends Controller
 
         // Implementar salvamento de configurações por empresa
         return back()->with('success', 'Configurações salvas com sucesso!');
+    }
+
+    /**
+     * Transportadoras
+     */
+    public function transportadoras()
+    {
+        $transportadoras = Transportadora::with('modalidades')->get();
+        return view('admin.transportadoras.index', compact('transportadoras'));
+    }
+
+    /**
+     * Criar transportadora
+     */
+    public function criarTransportadora()
+    {
+        return view('admin.transportadoras.create');
+    }
+
+    /**
+     * Salvar transportadora
+     */
+    public function salvarTransportadora(Request $request)
+    {
+        $request->validate([
+            'nome' => 'required|string|max:100',
+            'cnpj' => 'required|string|max:20',
+            'telefone' => 'required|string|max:20',
+            'email' => 'required|email|max:100',
+            'ativo' => 'nullable|boolean',
+        ]);
+
+        Transportadora::create([
+            'nome' => $request->nome,
+            'cnpj' => preg_replace('/[^0-9]/', '', $request->cnpj),
+            'telefone' => preg_replace('/[^0-9]/', '', $request->telefone),
+            'email' => $request->email,
+            'ativo' => $request->has('ativo'),
+        ]);
+
+        return redirect()->route('admin.transportadoras.index')
+            ->with('success', 'Transportadora criada com sucesso!');
+    }
+
+    /**
+     * Editar transportadora
+     */
+    public function editarTransportadora(Transportadora $transportadora)
+    {
+        return view('admin.transportadoras.edit', compact('transportadora'));
+    }
+
+    /**
+     * Atualizar transportadora
+     */
+    public function atualizarTransportadora(Request $request, Transportadora $transportadora)
+    {
+        $request->validate([
+            'nome' => 'required|string|max:100',
+            'cnpj' => 'required|string|max:20',
+            'telefone' => 'required|string|max:20',
+            'email' => 'required|email|max:100',
+            'ativo' => 'nullable|boolean',
+        ]);
+
+        $transportadora->update([
+            'nome' => $request->nome,
+            'cnpj' => preg_replace('/[^0-9]/', '', $request->cnpj),
+            'telefone' => preg_replace('/[^0-9]/', '', $request->telefone),
+            'email' => $request->email,
+            'ativo' => $request->has('ativo'),
+        ]);
+
+        return redirect()->route('admin.transportadoras.index')
+            ->with('success', 'Transportadora atualizada com sucesso!');
+    }
+
+    /**
+     * Modalidades de frete
+     */
+    public function modalidadesFrete(Transportadora $transportadora)
+    {
+        $modalidades = $transportadora->modalidades;
+        return view('admin.transportadoras.modalidades', compact('transportadora', 'modalidades'));
+    }
+
+    /**
+     * Salvar modalidade de frete
+     */
+    public function salvarModalidadeFrete(Request $request, Transportadora $transportadora)
+    {
+        $request->validate([
+            'nome' => 'required|string|max:100',
+            'prazo_entrega' => 'required|integer|min:1',
+            'valor_base' => 'required|numeric|min:0',
+            'valor_por_kilo' => 'nullable|numeric|min:0',
+            'faixa_cep_inicio' => 'nullable|string|max:10',
+            'faixa_cep_fim' => 'nullable|string|max:10',
+            'ativo' => 'nullable|boolean',
+        ]);
+
+        ModalidadeFrete::create([
+            'id_transportadora' => $transportadora->id,
+            'nome' => $request->nome,
+            'prazo_entrega' => $request->prazo_entrega,
+            'valor_base' => $request->valor_base,
+            'valor_por_kilo' => $request->valor_por_kilo ?? 0,
+            'faixa_cep_inicio' => preg_replace('/[^0-9]/', '', $request->faixa_cep_inicio ?? ''),
+            'faixa_cep_fim' => preg_replace('/[^0-9]/', '', $request->faixa_cep_fim ?? ''),
+            'ativo' => $request->has('ativo'),
+        ]);
+
+        return redirect()->route('admin.transportadoras.modalidades', $transportadora)
+            ->with('success', 'Modalidade de frete criada com sucesso!');
+    }
+
+    /**
+     * Atualizar modalidade de frete
+     */
+    public function atualizarModalidadeFrete(Request $request, ModalidadeFrete $modalidadeFrete)
+    {
+        $request->validate([
+            'nome' => 'required|string|max:100',
+            'prazo_entrega' => 'required|integer|min:1',
+            'valor_base' => 'required|numeric|min:0',
+            'valor_por_kilo' => 'nullable|numeric|min:0',
+            'faixa_cep_inicio' => 'nullable|string|max:10',
+            'faixa_cep_fim' => 'nullable|string|max:10',
+            'ativo' => 'nullable|boolean',
+        ]);
+
+        $modalidadeFrete->update([
+            'nome' => $request->nome,
+            'prazo_entrega' => $request->prazo_entrega,
+            'valor_base' => $request->valor_base,
+            'valor_por_kilo' => $request->valor_por_kilo ?? 0,
+            'faixa_cep_inicio' => preg_replace('/[^0-9]/', '', $request->faixa_cep_inicio ?? ''),
+            'faixa_cep_fim' => preg_replace('/[^0-9]/', '', $request->faixa_cep_fim ?? ''),
+            'ativo' => $request->has('ativo'),
+        ]);
+
+        return redirect()->route('admin.transportadoras.modalidades', $modalidadeFrete->transportadora)
+            ->with('success', 'Modalidade de frete atualizada com sucesso!');
     }
 }

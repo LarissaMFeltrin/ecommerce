@@ -8,6 +8,7 @@ use App\Models\Endereco;
 use App\Models\Cupom;
 use App\Models\ItemPedido;
 use App\Models\Pagamento;
+use App\Services\FreteService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -88,9 +89,9 @@ class PedidoController extends Controller
             $cupons = collect([]);
         }
 
-        // Calcular totais
+        // Calcular totais (frete será calculado dinamicamente via AJAX)
         $subtotal = $itensCarrinho->sum('subtotal');
-        $frete = 0; // Frete grátis por enquanto
+        $frete = 0; // Será calculado quando o endereço for selecionado
         $total = $subtotal + $frete;
 
         return view('pedidos.create', compact('itensCarrinho', 'enderecos', 'cupons', 'subtotal', 'frete', 'total'));
@@ -103,6 +104,7 @@ class PedidoController extends Controller
     {
         $rules = [
             'endereco_id' => 'required|exists:enderecos,id',
+            'modalidade_frete_id' => 'required|exists:modalidades_frete,id',
             'forma_pagamento' => 'required|in:pix,cartao_credito,cartao_debito,boleto',
             'observacoes' => 'nullable|string|max:500',
         ];
@@ -165,18 +167,44 @@ class PedidoController extends Controller
                 }
             }
 
-            // Calcular totais
+            // Buscar endereço e calcular frete
+            $endereco = Endereco::find($request->endereco_id);
+            $freteService = new FreteService();
+            $pesoTotal = $freteService->calcularPesoTotal($itensCarrinho);
+
+            // Calcular frete
+            $freteInfo = $freteService->calcularFreteModalidade(
+                $request->modalidade_frete_id,
+                $pesoTotal,
+                $endereco->cep
+            );
+
+            if (!$freteInfo) {
+                return back()->with('error', 'Modalidade de frete inválida.')->withInput();
+            }
+
+            $frete = $freteInfo['valor'];
+
+            // Verificar frete grátis
             $subtotal = $itensCarrinho->sum('subtotal');
-            $frete = 0; // Frete grátis por enquanto
+            if ($freteService->verificarFreteGratis($subtotal)) {
+                $frete = 0;
+            }
+
+            // Calcular totais
             $total = $subtotal + $frete - $desconto;
 
             // Criar pedido
             $pedido = Pedido::create([
                 'id_usuario' => Auth::id(),
                 'id_endereco' => $request->endereco_id,
+                'id_modalidade_frete' => $request->modalidade_frete_id,
                 'id_cupom' => $cupom ? $cupom->id : null,
                 'status' => 'pendente',
-                'valor_total' => $total,
+                'subtotal' => $subtotal,
+                'frete' => $frete,
+                'desconto' => $desconto,
+                'total' => $total,
                 'observacoes' => $request->observacoes,
             ]);
 
@@ -494,5 +522,55 @@ class PedidoController extends Controller
 
         $estadoUpper = strtoupper($estado);
         return $estados[$estadoUpper] ?? $estado;
+    }
+
+    /**
+     * Calcular opções de frete disponíveis
+     */
+    public function calcularFrete(Request $request)
+    {
+        $request->validate([
+            'endereco_id' => 'required|exists:enderecos,id',
+        ]);
+
+        $endereco = Endereco::find($request->endereco_id);
+
+        // Buscar itens do carrinho
+        $itensCarrinho = Carrinho::with('produto')
+            ->porUsuario(Auth::id())
+            ->get();
+
+        if ($itensCarrinho->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Carrinho vazio.'
+            ], 400);
+        }
+
+        $freteService = new FreteService();
+        $pesoTotal = $freteService->calcularPesoTotal($itensCarrinho);
+        $subtotal = $itensCarrinho->sum('subtotal');
+
+        // Buscar opções de frete
+        $opcoes = $freteService->calcularOpcoesFrete($endereco->cep, $pesoTotal, $subtotal);
+
+        // Verificar frete grátis
+        $freteGratis = $freteService->verificarFreteGratis($subtotal);
+
+        if ($freteGratis && $opcoes->count() > 0) {
+            // Adicionar opção de frete grátis
+            $opcoes = $opcoes->map(function ($opcao) {
+                $opcao['valor'] = 0;
+                $opcao['valor_formatado'] = 'Grátis';
+                $opcao['frete_gratis'] = true;
+                return $opcao;
+            });
+        }
+
+        return response()->json([
+            'success' => true,
+            'opcoes' => $opcoes,
+            'frete_gratis_disponivel' => $freteGratis,
+        ]);
     }
 }

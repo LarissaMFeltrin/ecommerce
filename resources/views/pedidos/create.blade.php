@@ -86,8 +86,8 @@
                                     <label
                                         class="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
                                         <input type="radio" name="endereco_id" value="{{ $endereco->id }}"
-                                            class="mt-1 text-primary focus:ring-primary"
-                                            {{ $endereco->principal ? 'checked' : '' }} required>
+                                            class="mt-1 text-primary focus:ring-primary endereco-radio"
+                                            {{ $loop->first ? 'checked' : '' }} required onchange="calcularFrete()">
                                         <div class="flex-1">
                                             <div class="flex items-center justify-between">
                                                 <div class="flex items-center gap-2">
@@ -101,10 +101,6 @@
                                                             class="inline-block bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full">Casa</span>
                                                     @endif
                                                 </div>
-                                                @if ($endereco->principal)
-                                                    <span
-                                                        class="inline-block bg-primary text-white text-xs px-2 py-1 rounded-full">Principal</span>
-                                                @endif
                                             </div>
                                             @if ($endereco->complemento)
                                                 <p class="text-sm text-gray-600">{{ $endereco->complemento }}</p>
@@ -126,6 +122,21 @@
                                 </button>
                             </div>
                         @endif
+                    </div>
+
+                    <!-- Opções de Entrega -->
+                    <div class="bg-white rounded-lg shadow-md p-6" id="opcoes-entrega-container" style="display: none;">
+                        <h2 class="text-xl font-semibold text-gray-900 mb-4">Opções de Entrega</h2>
+                        <div id="opcoes-entrega-loading" class="text-center py-4 hidden">
+                            <i class="fas fa-spinner fa-spin text-primary text-2xl"></i>
+                            <p class="text-gray-600 mt-2">Calculando opções de entrega...</p>
+                        </div>
+                        <div id="opcoes-entrega-lista" class="space-y-3"></div>
+                        <div id="opcoes-entrega-erro" class="hidden">
+                            <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+                                <p>Erro ao calcular opções de entrega. Por favor, tente novamente.</p>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Cupom de Desconto -->
@@ -212,9 +223,9 @@
                                 <span class="font-medium">{{ 'R$ ' . number_format($subtotal, 2, ',', '.') }}</span>
                             </div>
 
-                            <div class="flex justify-between text-sm">
+                            <div class="flex justify-between text-sm" id="frete-resumo">
                                 <span class="text-gray-600">Frete</span>
-                                <span class="font-medium text-green-600">Grátis</span>
+                                <span class="font-medium text-green-600" id="frete-valor">R$ 0,00</span>
                             </div>
 
                             <div id="cupom-desconto" class="flex justify-between text-sm hidden">
@@ -375,6 +386,143 @@
 
     <script>
         let cupomAplicado = null;
+        let freteSelecionado = null;
+        const subtotalInicial = {{ $subtotal }};
+
+        function calcularFrete() {
+            const enderecoSelecionado = document.querySelector('input[name="endereco_id"]:checked');
+
+            if (!enderecoSelecionado) {
+                document.getElementById('opcoes-entrega-container').style.display = 'none';
+                atualizarResumoFrete(0);
+                return;
+            }
+
+            const enderecoId = enderecoSelecionado.value;
+            const container = document.getElementById('opcoes-entrega-container');
+            const loading = document.getElementById('opcoes-entrega-loading');
+            const lista = document.getElementById('opcoes-entrega-lista');
+            const erro = document.getElementById('opcoes-entrega-erro');
+
+            // Mostrar loading
+            container.style.display = 'block';
+            loading.classList.remove('hidden');
+            lista.innerHTML = '';
+            erro.classList.add('hidden');
+
+            fetch('{{ route('frete.calcular') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({
+                        endereco_id: enderecoId
+                    })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    loading.classList.add('hidden');
+
+                    if (data.success && data.opcoes && data.opcoes.length > 0) {
+                        lista.innerHTML = '';
+
+                        data.opcoes.forEach(opcao => {
+                            const opcaoHtml = `
+                                <label class="flex items-start space-x-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer opcao-frete">
+                                    <input type="radio" name="modalidade_frete_id" value="${opcao.id}"
+                                        class="mt-1 text-primary focus:ring-primary"
+                                        ${opcao.valor === 0 ? 'checked' : ''}
+                                        onchange="selecionarFrete(${opcao.id}, ${opcao.valor})">
+                                    <div class="flex-1">
+                                        <div class="flex items-center justify-between">
+                                            <div>
+                                                <p class="font-medium text-gray-900">${opcao.transportadora} - ${opcao.modalidade}</p>
+                                                <p class="text-sm text-gray-600">Prazo: ${opcao.prazo_entrega_formatado}</p>
+                                            </div>
+                                            <div class="text-right">
+                                                <p class="text-lg font-bold ${opcao.valor === 0 ? 'text-green-600' : 'text-gray-900'}">
+                                                    ${opcao.valor_formatado}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </label>
+                            `;
+                            lista.innerHTML += opcaoHtml;
+                        });
+
+                        // Selecionar primeira opção se não houver nenhuma selecionada
+                        const primeiraOpcao = data.opcoes[0];
+                        if (!document.querySelector('input[name="modalidade_frete_id"]:checked')) {
+                            const primeiroRadio = lista.querySelector('input[name="modalidade_frete_id"]');
+                            if (primeiroRadio) {
+                                primeiroRadio.checked = true;
+                                selecionarFrete(primeiraOpcao.id, primeiraOpcao.valor);
+                            }
+                        }
+                    } else {
+                        erro.classList.remove('hidden');
+                        erro.innerHTML = `
+                            <div class="bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded">
+                                <p>Nenhuma opção de entrega disponível para este endereço.</p>
+                            </div>
+                        `;
+                        atualizarResumoFrete(0);
+                    }
+                })
+                .catch(error => {
+                    console.error('Erro ao calcular frete:', error);
+                    loading.classList.add('hidden');
+                    erro.classList.remove('hidden');
+                    atualizarResumoFrete(0);
+                });
+        }
+
+        function selecionarFrete(modalidadeId, valor) {
+            freteSelecionado = {
+                id: modalidadeId,
+                valor: valor
+            };
+            atualizarResumoFrete(valor);
+        }
+
+        function atualizarResumoFrete(valor) {
+            const freteValor = document.getElementById('frete-valor');
+            const totalFinal = document.getElementById('total-final');
+
+            if (valor === 0) {
+                freteValor.textContent = 'Grátis';
+                freteValor.className = 'font-medium text-green-600';
+            } else {
+                freteValor.textContent = 'R$ ' + valor.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                freteValor.className = 'font-medium text-gray-900';
+            }
+
+            // Atualizar total
+            const subtotalElement = document.querySelector(
+                '#checkout-form .lg\\:col-span-1 .space-y-3 .flex.justify-between:first-child span:last-child');
+            if (subtotalElement) {
+                const subtotalTexto = subtotalElement.textContent;
+                const subtotal = parseFloat(subtotalTexto.replace('R$ ', '').replace(/\./g, '').replace(',', '.')) ||
+                    subtotalInicial;
+                const descontoElement = document.getElementById('desconto-valor');
+                const descontoTexto = descontoElement && !descontoElement.closest('.hidden') ? descontoElement.textContent :
+                    '-R$ 0,00';
+                const desconto = parseFloat(descontoTexto.replace('-R$ ', '').replace(/\./g, '').replace(',', '.')) || 0;
+
+                const total = subtotal + valor - desconto;
+                totalFinal.textContent = 'R$ ' + total.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            }
+        }
+
+        // Calcular frete quando a página carregar se houver endereço selecionado
+        document.addEventListener('DOMContentLoaded', function() {
+            const enderecoSelecionado = document.querySelector('input[name="endereco_id"]:checked');
+            if (enderecoSelecionado) {
+                calcularFrete();
+            }
+        });
 
         function abrirModalEndereco() {
             document.getElementById('modal-endereco').classList.remove('hidden');
@@ -601,11 +749,18 @@
         // Validação do formulário
         document.getElementById('checkout-form').addEventListener('submit', function(e) {
             const enderecoSelecionado = document.querySelector('input[name="endereco_id"]:checked');
+            const modalidadeFreteSelecionada = document.querySelector('input[name="modalidade_frete_id"]:checked');
             const formaPagamento = document.querySelector('input[name="forma_pagamento"]:checked');
 
             if (!enderecoSelecionado) {
                 e.preventDefault();
                 alert('Selecione um endereço de entrega');
+                return;
+            }
+
+            if (!modalidadeFreteSelecionada) {
+                e.preventDefault();
+                alert('Selecione uma opção de entrega');
                 return;
             }
 

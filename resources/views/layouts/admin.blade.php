@@ -500,6 +500,13 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('admin.transportadoras.*') || request()->routeIs('admin.modalidades-frete.*') ? 'active' : '' }}"
+                                href="{{ route('admin.transportadoras.index') }}">
+                                <i class="fas fa-truck"></i>
+                                Transportadoras
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('admin.configuracoes.*') ? 'active' : '' }}"
                                 href="{{ route('admin.configuracoes.index') }}">
                                 <i class="fas fa-cog"></i>
