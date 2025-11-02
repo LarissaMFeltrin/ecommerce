@@ -13,10 +13,20 @@ return new class extends Migration
     {
         Schema::create('itens_pedido', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('id_pedido')->constrained('pedidos');
-            $table->foreignId('id_produto')->constrained('produtos');
+            $table->unsignedBigInteger('id_pedido');
+            $table->unsignedBigInteger('id_produto');
             $table->integer('quantidade');
             $table->decimal('preco_unitario', 10, 2);
+            $table->decimal('subtotal', 10, 2);
+            $table->timestamps();
+
+            // Foreign keys
+            $table->foreign('id_pedido')->references('id')->on('pedidos')->onDelete('cascade');
+            $table->foreign('id_produto')->references('id')->on('produtos')->onDelete('cascade');
+
+            // Indexes
+            $table->index('id_pedido');
+            $table->index('id_produto');
         });
     }
 

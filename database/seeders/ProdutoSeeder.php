@@ -26,6 +26,7 @@ class ProdutoSeeder extends Seeder
             // Eletrônicos
             [
                 'nome' => 'Smartphone Samsung Galaxy A54',
+                'slug' => 'smartphone-samsung-galaxy-a54',
                 'descricao' => 'Smartphone Samsung Galaxy A54 128GB 5G 6.4" 50MP + 5MP + 12MP + 32MP Android 13',
                 'preco' => 1899.99,
                 'estoque' => 15,
@@ -172,6 +173,10 @@ class ProdutoSeeder extends Seeder
         ];
 
         foreach ($produtos as $produto) {
+            // Gerar slug automaticamente se não fornecido
+            if (!isset($produto['slug'])) {
+                $produto['slug'] = \Illuminate\Support\Str::slug($produto['nome']);
+            }
             Produto::create($produto);
         }
 

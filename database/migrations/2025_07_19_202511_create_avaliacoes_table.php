@@ -13,11 +13,31 @@ return new class extends Migration
     {
         Schema::create('avaliacoes', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('id_usuario')->constrained('usuarios');
-            $table->foreignId('id_produto')->constrained('produtos');
+            $table->unsignedBigInteger('id_usuario');
+            $table->unsignedBigInteger('id_produto');
             $table->integer('nota');
             $table->text('comentario');
-            $table->timestamp('criado_em')->useCurrent();
+            $table->enum('status', ['pendente', 'aprovado', 'rejeitado'])->default('pendente');
+            $table->text('resposta_admin')->nullable();
+            $table->timestamp('data_resposta')->nullable();
+            $table->integer('util_count')->default(0);
+            $table->integer('nao_util_count')->default(0);
+            $table->unsignedBigInteger('empresa_id')->nullable();
+            $table->timestamps();
+
+            // Foreign keys
+            $table->foreign('id_usuario')->references('id')->on('usuarios')->onDelete('cascade');
+            $table->foreign('id_produto')->references('id')->on('produtos')->onDelete('cascade');
+            $table->foreign('empresa_id')->references('id')->on('empresas')->onDelete('cascade');
+
+            // Indexes
+            $table->index('id_usuario');
+            $table->index('id_produto');
+            $table->index('empresa_id');
+            $table->index('status');
+
+            // Unique constraint para evitar avaliações duplicadas
+            $table->unique(['id_usuario', 'id_produto']);
         });
     }
 

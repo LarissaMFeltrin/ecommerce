@@ -20,14 +20,14 @@
                     class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium">
                     Produtos
                 </a>
-                <div class="relative group">
-                    <button
+                <div class="relative group" id="categories-menu">
+                    <button id="categories-menu-button"
                         class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium flex items-center">
                         Categorias
                         <i class="fas fa-chevron-down ml-1"></i>
                     </button>
-                    <div
-                        class="absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 hidden group-hover:block">
+                    <div id="categories-menu-dropdown"
+                        class="absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 hidden">
                         @foreach (\App\Models\Categoria::ativa()->get() as $categoria)
                             <a href="{{ route('produtos.categoria', $categoria->slug) }}"
                                 class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
@@ -64,13 +64,13 @@
 
                 <!-- User Menu -->
                 @auth
-                    <div class="relative group">
-                        <button class="flex items-center text-gray-700 hover:text-primary">
+                    <div class="relative group" id="user-menu">
+                        <button id="user-menu-button" class="flex items-center text-gray-700 hover:text-primary">
                             <i class="fas fa-user-circle text-xl mr-2"></i>
                             <span class="hidden sm:inline">{{ Auth::user()->nome }}</span>
                         </button>
-                        <div
-                            class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 hidden group-hover:block">
+                        <div id="user-menu-dropdown"
+                            class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 hidden">
                             <a href="{{ route('perfil') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                                 <i class="fas fa-user mr-2"></i> Perfil
                             </a>

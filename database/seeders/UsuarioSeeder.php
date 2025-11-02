@@ -35,14 +35,15 @@ class UsuarioSeeder extends Seeder
             'ativo' => true,
         ]);
 
+        // Buscar primeira empresa para associar ao administrador
+        $empresa = \App\Models\Empresa::first();
+
         // Criar administrador no sistema
         Administrador::create([
             'id_usuario' => $admin->id,
-            'nome' => 'Administrador',
-            'email' => 'admin@loja.com',
-            'senha' => '123456', // Senha em texto plano
-            'tipo' => 'admin',
+            'tipo' => 'super_admin', // Super admin tem acesso total
             'ativo' => true,
+            'empresa_id' => $empresa ? $empresa->id : null,
         ]);
 
         // Criar usuários de teste

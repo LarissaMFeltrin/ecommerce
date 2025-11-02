@@ -117,6 +117,88 @@
                 });
             }
 
+            // User menu dropdown toggle
+            const userMenuButton = document.getElementById('user-menu-button');
+            const userMenuDropdown = document.getElementById('user-menu-dropdown');
+            const userMenu = document.getElementById('user-menu');
+
+            if (userMenuButton && userMenuDropdown && userMenu) {
+                let userMenuTimeoutId;
+
+                // Mostrar menu ao passar o mouse
+                userMenu.addEventListener('mouseenter', function() {
+                    clearTimeout(userMenuTimeoutId);
+                    userMenuDropdown.classList.remove('hidden');
+                });
+
+                // Esconder menu ao sair do mouse (com delay)
+                userMenu.addEventListener('mouseleave', function() {
+                    userMenuTimeoutId = setTimeout(function() {
+                        userMenuDropdown.classList.add('hidden');
+                    }, 200); // 200ms de delay
+                });
+
+                // Manter menu aberto quando estiver sobre ele
+                userMenuDropdown.addEventListener('mouseenter', function() {
+                    clearTimeout(userMenuTimeoutId);
+                });
+
+                // Esconder menu ao sair do dropdown
+                userMenuDropdown.addEventListener('mouseleave', function() {
+                    userMenuTimeoutId = setTimeout(function() {
+                        userMenuDropdown.classList.add('hidden');
+                    }, 200);
+                });
+
+                // Fechar menu ao clicar fora dele
+                document.addEventListener('click', function(event) {
+                    if (!userMenu.contains(event.target)) {
+                        userMenuDropdown.classList.add('hidden');
+                    }
+                });
+            }
+
+            // Categories menu dropdown toggle
+            const categoriesMenuButton = document.getElementById('categories-menu-button');
+            const categoriesMenuDropdown = document.getElementById('categories-menu-dropdown');
+            const categoriesMenu = document.getElementById('categories-menu');
+
+            if (categoriesMenuButton && categoriesMenuDropdown && categoriesMenu) {
+                let categoriesMenuTimeoutId;
+
+                // Mostrar menu ao passar o mouse
+                categoriesMenu.addEventListener('mouseenter', function() {
+                    clearTimeout(categoriesMenuTimeoutId);
+                    categoriesMenuDropdown.classList.remove('hidden');
+                });
+
+                // Esconder menu ao sair do mouse (com delay)
+                categoriesMenu.addEventListener('mouseleave', function() {
+                    categoriesMenuTimeoutId = setTimeout(function() {
+                        categoriesMenuDropdown.classList.add('hidden');
+                    }, 200); // 200ms de delay
+                });
+
+                // Manter menu aberto quando estiver sobre ele
+                categoriesMenuDropdown.addEventListener('mouseenter', function() {
+                    clearTimeout(categoriesMenuTimeoutId);
+                });
+
+                // Esconder menu ao sair do dropdown
+                categoriesMenuDropdown.addEventListener('mouseleave', function() {
+                    categoriesMenuTimeoutId = setTimeout(function() {
+                        categoriesMenuDropdown.classList.add('hidden');
+                    }, 200);
+                });
+
+                // Fechar menu ao clicar fora dele
+                document.addEventListener('click', function(event) {
+                    if (!categoriesMenu.contains(event.target)) {
+                        categoriesMenuDropdown.classList.add('hidden');
+                    }
+                });
+            }
+
             // Atualizar contador do carrinho apenas se o usuário estiver logado
             @auth
             atualizarContadorCarrinho();

@@ -35,9 +35,9 @@ class AdminMiddleware
 
         // Verificar se é super administrador (acesso total)
         if ($admin->isSuperAdmin()) {
-            // Super admin tem acesso total, mas não define empresa_id
+            // Super admin tem acesso total
             $request->attributes->set('admin_tipo', 'super_admin');
-            $request->attributes->set('empresa_id', null);
+            $request->attributes->set('empresa_id', $admin->empresa_id);
             return $next($request);
         }
 

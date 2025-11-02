@@ -16,8 +16,18 @@ return new class extends Migration
             $table->string('nome');
             $table->string('slug')->unique();
             $table->text('descricao')->nullable();
+            $table->string('imagem')->nullable();
             $table->boolean('ativa')->default(true);
+            $table->unsignedBigInteger('empresa_id')->nullable();
             $table->timestamps();
+
+            // Foreign keys
+            $table->foreign('empresa_id')->references('id')->on('empresas')->onDelete('cascade');
+
+            // Indexes
+            $table->index('empresa_id');
+            $table->index('ativa');
+            $table->index('slug');
         });
     }
 
