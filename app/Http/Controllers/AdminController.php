@@ -47,7 +47,7 @@ class AdminController extends Controller
             'pedidos_pendentes' => $queryPedidos->clone()->porStatus('pendente')->count(),
             'pedidos_aprovados' => $queryPedidos->clone()->porStatus('aprovado')->count(),
             'pedidos_cancelados' => $queryPedidos->clone()->porStatus('cancelado')->count(),
-            'total_vendas' => $queryPedidos->clone()->sum('valor_total'),
+            'total_vendas' => $queryPedidos->clone()->sum('total'),
             'avaliacoes_pendentes' => $queryAvaliacoes->clone()->pendente()->count(),
         ];
 
@@ -75,13 +75,13 @@ class AdminController extends Controller
         }
 
         $pedidosRecentes = $queryPedidosRecentes
-            ->orderBy('criado_em', 'desc')
+            ->orderBy('created_at', 'desc')
             ->limit(10)
             ->get();
 
         // Vendas por mês - filtradas por empresa
-        $queryVendasPorMes = Pedido::selectRaw('MONTH(criado_em) as mes, YEAR(criado_em) as ano, SUM(valor_total) as total')
-            ->where('criado_em', '>=', now()->subMonths(6));
+        $queryVendasPorMes = Pedido::selectRaw('MONTH(created_at) as mes, YEAR(created_at) as ano, SUM(total) as total')
+            ->where('created_at', '>=', now()->subMonths(6));
 
         if ($empresaId && $adminTipo === 'empresa_admin') {
             $queryVendasPorMes->porEmpresa($empresaId);
@@ -330,7 +330,7 @@ class AdminController extends Controller
             }
         }
 
-        $pedidos = $usuario->pedidos()->with('itens.produto')->orderBy('criado_em', 'desc')->get();
+        $pedidos = $usuario->pedidos()->with('itens.produto')->orderBy('created_at', 'desc')->get();
         $avaliacoes = $usuario->avaliacoes()->with('produto')->orderBy('created_at', 'desc')->get();
         $enderecos = $usuario->enderecos;
 
@@ -373,7 +373,7 @@ class AdminController extends Controller
             $queryPedidos->porEmpresa($empresaId);
         }
 
-        $pedidos = $queryPedidos->orderBy('criado_em', 'desc')->paginate(20);
+        $pedidos = $queryPedidos->orderBy('created_at', 'desc')->paginate(20);
 
         return view('admin.pedidos.index', compact('pedidos'));
     }
@@ -588,7 +588,7 @@ class AdminController extends Controller
             }
         }
 
-        $avaliacao->update(['aprovada' => true]);
+        $avaliacao->update(['status' => 'aprovado']);
 
         return back()->with('success', 'Avaliação aprovada com sucesso!');
     }
@@ -608,7 +608,7 @@ class AdminController extends Controller
             }
         }
 
-        $avaliacao->update(['aprovada' => false]);
+        $avaliacao->update(['status' => 'rejeitado']);
 
         return back()->with('success', 'Avaliação rejeitada com sucesso!');
     }
@@ -633,13 +633,21 @@ class AdminController extends Controller
         $empresaId = request()->get('empresa_id');
         $adminTipo = request()->attributes->get('admin_tipo');
 
-        $queryAdministradores = Administrador::with('usuario');
+        $queryAdministradores = Administrador::with(['usuario', 'empresa']);
 
         if ($empresaId && $adminTipo === 'empresa_admin') {
-            $queryAdministradores->porEmpresa($empresaId);
+            $queryAdministradores->where('empresa_id', $empresaId);
         }
 
-        $administradores = $queryAdministradores->orderBy('nome')->paginate(20);
+        // Ordenar pelo nome do usuário relacionado
+        $administradores = $queryAdministradores
+            ->join('usuarios', 'administradores.id_usuario', '=', 'usuarios.id')
+            ->select('administradores.*')
+            ->orderBy('usuarios.nome')
+            ->paginate(20);
+
+        // Carregar relacionamentos após paginação
+        $administradores->load(['usuario', 'empresa']);
 
         return view('admin.administradores.index', compact('administradores'));
     }

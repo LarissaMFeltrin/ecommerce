@@ -51,6 +51,7 @@
                     </form>
                 </div>
 
+
                 <!-- Cart -->
                 @auth
                     <a href="{{ route('carrinho.index') }}" class="relative text-gray-700 hover:text-primary">
@@ -71,6 +72,12 @@
                         </button>
                         <div id="user-menu-dropdown"
                             class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 hidden">
+                            @if (Auth::user()->isAdmin())
+                                <a href="{{ route('admin.dashboard') }}"
+                                    class="block px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 font-semibold border-b border-gray-200">
+                                    <i class="fas fa-cog mr-2"></i> Painel Admin
+                                </a>
+                            @endif
                             <a href="{{ route('perfil') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                                 <i class="fas fa-user mr-2"></i> Perfil
                             </a>
@@ -145,6 +152,12 @@
 
                 @auth
                     <div class="border-t border-gray-200 pt-4">
+                        @if (Auth::user()->isAdmin())
+                            <a href="{{ route('admin.dashboard') }}"
+                                class="block px-3 py-2 rounded-md text-base font-medium text-blue-600 hover:bg-blue-50 font-semibold border-b border-gray-200 mb-2">
+                                <i class="fas fa-cog mr-2"></i> Painel Admin
+                            </a>
+                        @endif
                         <a href="{{ route('carrinho.index') }}"
                             class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:text-primary hover:bg-gray-50">
                             <i class="fas fa-shopping-cart mr-2"></i> Carrinho

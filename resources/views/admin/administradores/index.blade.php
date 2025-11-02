@@ -116,16 +116,17 @@
                                         <div class="d-flex align-items-center">
                                             <div class="bg-primary rounded-circle me-3 d-flex align-items-center justify-content-center text-white"
                                                 style="width: 40px; height: 40px;">
-                                                <span class="fw-bold">{{ strtoupper(substr($admin->nome, 0, 1)) }}</span>
+                                                <span
+                                                    class="fw-bold">{{ strtoupper(substr($admin->usuario->nome ?? 'A', 0, 1)) }}</span>
                                             </div>
                                             <div>
-                                                <h6 class="mb-1">{{ $admin->nome }}</h6>
+                                                <h6 class="mb-1">{{ $admin->usuario->nome ?? 'N/A' }}</h6>
                                                 <small class="text-muted">ID: {{ $admin->id }}</small>
                                             </div>
                                         </div>
                                     </td>
                                     <td>
-                                        <span class="text-muted">{{ $admin->email }}</span>
+                                        <span class="text-muted">{{ $admin->usuario->email ?? 'N/A' }}</span>
                                     </td>
                                     <td class="text-center">
                                         @if ($admin->tipo === 'super_admin')

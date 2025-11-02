@@ -15,17 +15,13 @@ class Administrador extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'nome',
-        'email',
-        'senha',
+        'id_usuario',
         'tipo',
         'empresa_id',
         'ativo',
     ];
 
-    protected $hidden = [
-        'senha',
-    ];
+    protected $hidden = [];
 
     // Relacionamentos
     public function usuario()
@@ -57,12 +53,6 @@ class Administrador extends Model
     public function scopeSuperAdmin($query)
     {
         return $query->where('tipo', 'super_admin');
-    }
-
-    // Mutator para NÃO criptografar a senha (armazenar em texto plano)
-    public function setSenhaAttribute($value)
-    {
-        $this->attributes['senha'] = $value; // Sem Hash::make()
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Models\Pagamento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 
 class PedidoController extends Controller
@@ -32,17 +33,17 @@ class PedidoController extends Controller
         $order = $request->get('order', 'recente');
         switch ($order) {
             case 'antigo':
-                $query->orderBy('criado_em', 'asc');
+                $query->orderBy('created_at', 'asc');
                 break;
             case 'valor_maior':
-                $query->orderBy('valor_total', 'desc');
+                $query->orderBy('total', 'desc');
                 break;
             case 'valor_menor':
-                $query->orderBy('valor_total', 'asc');
+                $query->orderBy('total', 'asc');
                 break;
             case 'recente':
             default:
-                $query->orderBy('criado_em', 'desc');
+                $query->orderBy('created_at', 'desc');
                 break;
         }
 
@@ -77,8 +78,13 @@ class PedidoController extends Controller
         // Buscar endereços do usuário
         $enderecos = Endereco::porUsuario(Auth::id())->get();
 
-        // Buscar cupons válidos
-        $cupons = Cupom::ativo()->valido()->get();
+        // Buscar cupons válidos (se a tabela existir)
+        try {
+            $cupons = Cupom::ativo()->valido()->get();
+        } catch (\Exception $e) {
+            // Se a tabela não existir ou houver erro, usar array vazio
+            $cupons = collect([]);
+        }
 
         // Calcular totais
         $subtotal = $itensCarrinho->sum('subtotal');
@@ -93,12 +99,24 @@ class PedidoController extends Controller
      */
     public function store(Request $request)
     {
-        $validator = Validator::make($request->all(), [
+        $rules = [
             'endereco_id' => 'required|exists:enderecos,id',
-            'cupom_codigo' => 'nullable|exists:cupons,codigo',
             'forma_pagamento' => 'required|in:pix,cartao_credito,cartao_debito,boleto',
             'observacoes' => 'nullable|string|max:500',
-        ]);
+        ];
+
+        // Adicionar validação de cupom apenas se a tabela existir
+        try {
+            if (\Schema::hasTable('cupons')) {
+                $rules['cupom_codigo'] = 'nullable|exists:cupons,codigo';
+            } else {
+                $rules['cupom_codigo'] = 'nullable|string|max:50';
+            }
+        } catch (\Exception $e) {
+            $rules['cupom_codigo'] = 'nullable|string|max:50';
+        }
+
+        $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
             return back()->withErrors($validator)->withInput();
@@ -129,10 +147,19 @@ class PedidoController extends Controller
             $cupom = null;
             $desconto = 0;
             if ($request->cupom_codigo) {
-                $cupom = Cupom::ativo()->where('codigo', $request->cupom_codigo)->first();
-                if ($cupom && $cupom->isValido()) {
-                    $subtotal = $itensCarrinho->sum('subtotal');
-                    $desconto = $cupom->calcularDesconto($subtotal);
+                try {
+                    $cupom = Cupom::ativo()->where('codigo', $request->cupom_codigo)->first();
+                    if ($cupom) {
+                        $subtotal = $itensCarrinho->sum('subtotal');
+                        if ($cupom->isValido($subtotal)) {
+                            $desconto = $cupom->calcularDesconto($subtotal);
+                        } else {
+                            $cupom = null; // Cupom não é válido
+                        }
+                    }
+                } catch (\Exception $e) {
+                    // Se houver erro ao buscar cupom, ignorar
+                    $cupom = null;
                 }
             }
 

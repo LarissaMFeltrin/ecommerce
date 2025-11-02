@@ -88,11 +88,7 @@
                 <p class="text-gray-300 text-sm">
                     © {{ date('Y') }} Minha Loja. Todos os direitos reservados.
                 </p>
-                <div class="flex space-x-4 mt-4 md:mt-0">
-                    <img src="https://via.placeholder.com/40x25?text=Visa" alt="Visa" class="h-6">
-                    <img src="https://via.placeholder.com/40x25?text=Master" alt="Mastercard" class="h-6">
-                    <img src="https://via.placeholder.com/40x25?text=Pix" alt="Pix" class="h-6">
-                </div>
+
             </div>
         </div>
     </div>

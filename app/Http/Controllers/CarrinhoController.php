@@ -69,6 +69,9 @@ class CarrinhoController extends Controller
                 ->where('id_produto', $request->produto_id)
                 ->first();
 
+            $precoUnitario = $produto->preco;
+            $subtotal = $precoUnitario * $request->quantidade;
+
             if ($itemCarrinho) {
                 // Atualizar quantidade
                 $novaQuantidade = $itemCarrinho->quantidade + $request->quantidade;
@@ -84,6 +87,9 @@ class CarrinhoController extends Controller
                 }
 
                 $itemCarrinho->quantidade = $novaQuantidade;
+                $itemCarrinho->preco_unitario = $precoUnitario;
+                $itemCarrinho->subtotal = $precoUnitario * $novaQuantidade;
+                $itemCarrinho->empresa_id = $produto->empresa_id;
                 $itemCarrinho->save();
             } else {
                 // Adicionar novo item
@@ -91,6 +97,9 @@ class CarrinhoController extends Controller
                     'id_usuario' => Auth::id(),
                     'id_produto' => $request->produto_id,
                     'quantidade' => $request->quantidade,
+                    'preco_unitario' => $precoUnitario,
+                    'subtotal' => $subtotal,
+                    'empresa_id' => $produto->empresa_id,
                 ]);
             }
 
@@ -138,6 +147,8 @@ class CarrinhoController extends Controller
         }
 
         $item->quantidade = $request->quantidade;
+        $item->preco_unitario = $produto->preco;
+        $item->subtotal = $produto->preco * $request->quantidade;
         $item->save();
 
         return back()->with('success', 'Quantidade atualizada!');

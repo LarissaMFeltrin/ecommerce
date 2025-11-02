@@ -16,13 +16,12 @@ class Avaliacao extends Model
         'id_produto',
         'nota',
         'comentario',
-        'aprovada',
+        'status',
         'empresa_id',
     ];
 
     protected $casts = [
         'nota' => 'integer',
-        'aprovada' => 'boolean',
     ];
 
     // Relacionamentos
@@ -44,12 +43,12 @@ class Avaliacao extends Model
     // Scopes
     public function scopeAprovada($query)
     {
-        return $query->where('aprovada', true);
+        return $query->where('status', 'aprovado');
     }
 
     public function scopePendente($query)
     {
-        return $query->where('aprovada', false);
+        return $query->where('status', 'pendente');
     }
 
     public function scopePorProduto($query, $produtoId)
@@ -73,9 +72,20 @@ class Avaliacao extends Model
     }
 
     // Acessors
-    public function getStatusAttribute()
+    public function getStatusFormatadoAttribute()
     {
-        return $this->aprovada ? 'Aprovada' : 'Pendente';
+        $status = [
+            'pendente' => 'Pendente',
+            'aprovado' => 'Aprovado',
+            'rejeitado' => 'Rejeitado',
+        ];
+
+        return $status[$this->status] ?? $this->status;
+    }
+
+    public function getAprovadaAttribute()
+    {
+        return $this->status === 'aprovado';
     }
 
     public function getNotaFormatadaAttribute()

@@ -11,30 +11,52 @@
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Font Awesome -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+        integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
     <!-- Fallback para FontAwesome e Bootstrap Icons -->
     <script>
         // Verificar se FontAwesome carregou corretamente
-        window.addEventListener('load', function() {
-            if (typeof FontAwesome === 'undefined') {
-                console.warn('FontAwesome não carregou, usando fallback');
-                document.body.classList.add('fa-fallback');
-            }
+        document.addEventListener('DOMContentLoaded', function() {
+            // Testar se FontAwesome está funcionando
+            const faTest = document.createElement('i');
+            faTest.className = 'fas fa-check';
+            faTest.style.position = 'absolute';
+            faTest.style.visibility = 'hidden';
+            document.body.appendChild(faTest);
+
+            setTimeout(function() {
+                const faStyle = window.getComputedStyle(faTest, ':before');
+                const faContent = faStyle.getPropertyValue('content');
+
+                if (!faContent || faContent === 'none' || faContent === '""') {
+                    console.warn('FontAwesome não carregou, usando fallback');
+                    document.body.classList.add('fa-fallback');
+                }
+
+                document.body.removeChild(faTest);
+            }, 100);
 
             // Verificar se Bootstrap Icons carregou corretamente
             const biTest = document.createElement('i');
             biTest.className = 'bi bi-eye';
+            biTest.style.position = 'absolute';
+            biTest.style.visibility = 'hidden';
             document.body.appendChild(biTest);
 
-            const computedStyle = window.getComputedStyle(biTest, '::before');
-            if (computedStyle.content === 'none' || computedStyle.content === '') {
-                console.warn('Bootstrap Icons não carregou, usando fallback');
-                document.body.classList.add('bi-fallback');
-            }
+            setTimeout(function() {
+                const biStyle = window.getComputedStyle(biTest, ':before');
+                const biContent = biStyle.getPropertyValue('content');
 
-            document.body.removeChild(biTest);
+                if (!biContent || biContent === 'none' || biContent === '""') {
+                    console.warn('Bootstrap Icons não carregou, usando fallback');
+                    document.body.classList.add('bi-fallback');
+                }
+
+                document.body.removeChild(biTest);
+            }, 100);
         });
     </script>
     <!-- Custom CSS -->
@@ -60,6 +82,16 @@
         .sidebar .nav-link i {
             width: 20px;
             margin-right: 0.5rem;
+            display: inline-block;
+            text-align: center;
+            font-size: 1rem;
+        }
+
+        /* Garantir que os ícones sejam visíveis */
+        .sidebar .nav-link i.fas,
+        .sidebar .nav-link i.fa {
+            opacity: 1 !important;
+            visibility: visible !important;
         }
 
         .main-content {
@@ -122,8 +154,52 @@
         }
 
         /* Fallback para FontAwesome */
-        .fa-fallback .fas::before {
-            content: attr(data-icon);
+        .fa-fallback .fas.fa-gauge-high::before {
+            content: "📊";
+        }
+
+        .fa-fallback .fas.fa-building::before {
+            content: "🏢";
+        }
+
+        .fa-fallback .fas.fa-users-cog::before {
+            content: "👥⚙️";
+        }
+
+        .fa-fallback .fas.fa-users::before {
+            content: "👥";
+        }
+
+        .fa-fallback .fas.fa-box::before {
+            content: "📦";
+        }
+
+        .fa-fallback .fas.fa-shopping-cart::before {
+            content: "🛒";
+        }
+
+        .fa-fallback .fas.fa-tags::before {
+            content: "🏷️";
+        }
+
+        .fa-fallback .fas.fa-cog::before {
+            content: "⚙️";
+        }
+
+        .fa-fallback .fas.fa-home::before {
+            content: "🏠";
+        }
+
+        .fa-fallback .fas.fa-sign-out-alt::before {
+            content: "🚪";
+        }
+
+        .fa-fallback .fas.fa-shield-halved::before {
+            content: "🛡️";
+        }
+
+        .fa-fallback .fas.fa-user-circle::before {
+            content: "👤";
         }
 
         /* Fallback para Bootstrap Icons */
@@ -369,7 +445,7 @@
                 <div class="position-sticky pt-3">
                     <div class="text-center mb-4">
                         <h4 class="text-white">
-                            <i class="fas fa-crown mr-2"></i>Admin Panel
+                            <i class="fas fa-shield-halved mr-2"></i>Admin Panel
                         </h4>
                     </div>
 
@@ -377,7 +453,7 @@
                         <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}"
                                 href="{{ route('admin.dashboard') }}">
-                                <i class="fas fa-tachometer-alt"></i>
+                                <i class="fas fa-gauge-high"></i>
                                 Dashboard
                             </a>
                         </li>
