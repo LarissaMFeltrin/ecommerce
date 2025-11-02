@@ -89,9 +89,18 @@
                                             class="mt-1 text-primary focus:ring-primary"
                                             {{ $endereco->principal ? 'checked' : '' }} required>
                                         <div class="flex-1">
-                                            <div class="flex items-center space-x-2">
-                                                <span class="font-medium text-gray-900">{{ $endereco->rua }},
-                                                    {{ $endereco->numero }}</span>
+                                            <div class="flex items-center justify-between">
+                                                <div class="flex items-center gap-2">
+                                                    <span class="font-medium text-gray-900">{{ $endereco->rua }},
+                                                        {{ $endereco->numero }}</span>
+                                                    @if ($endereco->tipo === 'comercial')
+                                                        <span
+                                                            class="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">Serviço</span>
+                                                    @else
+                                                        <span
+                                                            class="inline-block bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full">Casa</span>
+                                                    @endif
+                                                </div>
                                                 @if ($endereco->principal)
                                                     <span
                                                         class="inline-block bg-primary text-white text-xs px-2 py-1 rounded-full">Principal</span>
@@ -239,8 +248,9 @@
     </div>
 
     <!-- Modal para Novo Endereço -->
-    <div id="modal-endereco" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50">
-        <div class="flex items-center justify-center min-h-screen p-4">
+    <div id="modal-endereco" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50"
+        onclick="fecharModalAoClicarFora(event)">
+        <div class="flex items-center justify-center min-h-screen p-4" onclick="event.stopPropagation()">
             <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
                 <div class="flex items-center justify-between p-6 border-b border-gray-200">
                     <h3 class="text-lg font-semibold text-gray-900">Novo Endereço</h3>
@@ -255,7 +265,7 @@
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-2">CEP</label>
                                 <div class="flex space-x-2">
-                                    <input type="text" id="cep" maxlength="8"
+                                    <input type="text" id="cep" maxlength="9"
                                         class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
                                         placeholder="00000-000">
                                     <button type="button" onclick="buscarCep()"
@@ -333,6 +343,15 @@
                             </div>
                         </div>
 
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Tipo de Endereço</label>
+                            <select id="tipo" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                                <option value="residencial">Casa</option>
+                                <option value="comercial">Serviço</option>
+                            </select>
+                        </div>
+
                         <div class="flex items-center space-x-2">
                             <input type="checkbox" id="principal" class="text-primary focus:ring-primary">
                             <label for="principal" class="text-sm text-gray-700">Definir como endereço principal</label>
@@ -359,6 +378,40 @@
 
         function abrirModalEndereco() {
             document.getElementById('modal-endereco').classList.remove('hidden');
+            // Garantir que a máscara do CEP está ativa quando o modal abrir
+            inicializarMascaraCEP();
+        }
+
+        function inicializarMascaraCEP() {
+            const cepInput = document.getElementById('cep');
+            if (cepInput && !cepInput.hasAttribute('data-mascara-inicializada')) {
+                cepInput.setAttribute('data-mascara-inicializada', 'true');
+
+                cepInput.addEventListener('input', function(e) {
+                    let value = e.target.value.replace(/\D/g, '');
+
+                    // Limitar a 8 dígitos
+                    if (value.length > 8) {
+                        value = value.substring(0, 8);
+                    }
+
+                    // Aplicar máscara 00000-000
+                    if (value.length > 5) {
+                        value = value.substring(0, 5) + '-' + value.substring(5, 8);
+                    }
+
+                    e.target.value = value;
+
+                    // Buscar automaticamente quando completar 8 dígitos
+                    const cepLimpo = value.replace(/\D/g, '');
+                    if (cepLimpo.length === 8) {
+                        // Pequeno delay para dar tempo de aplicar a máscara
+                        setTimeout(() => {
+                            buscarCep();
+                        }, 300);
+                    }
+                });
+            }
         }
 
         function fecharModalEndereco() {
@@ -366,13 +419,33 @@
             document.getElementById('form-endereco').reset();
         }
 
+        // Fechar modal ao clicar fora
+        document.addEventListener('DOMContentLoaded', function() {
+            const modal = document.getElementById('modal-endereco');
+            if (modal) {
+                modal.addEventListener('click', function(event) {
+                    // Se clicou diretamente no backdrop (div do modal), fecha
+                    if (event.target === modal) {
+                        fecharModalEndereco();
+                    }
+                });
+            }
+        });
+
         function buscarCep() {
-            const cep = document.getElementById('cep').value.replace(/\D/g, '');
+            const cepInput = document.getElementById('cep');
+            const cep = cepInput.value.replace(/\D/g, '');
 
             if (cep.length !== 8) {
                 alert('CEP deve ter 8 dígitos');
                 return;
             }
+
+            // Mostrar feedback visual (opcional: adicionar loading)
+            const button = cepInput.nextElementSibling;
+            const originalHtml = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
 
             fetch('{{ route('enderecos.buscar-cep') }}', {
                     method: 'POST',
@@ -386,27 +459,53 @@
                 })
                 .then(response => response.json())
                 .then(data => {
+                    button.disabled = false;
+                    button.innerHTML = originalHtml;
+
                     if (data.success) {
-                        document.getElementById('rua').value = data.endereco.rua;
-                        document.getElementById('bairro').value = data.endereco.bairro;
-                        document.getElementById('cidade').value = data.endereco.cidade;
-                        document.getElementById('estado').value = data.endereco.estado;
+                        document.getElementById('rua').value = data.endereco.rua || '';
+                        document.getElementById('bairro').value = data.endereco.bairro || '';
+                        document.getElementById('cidade').value = data.endereco.cidade || '';
+                        // Buscar a opção do select pelo valor (sigla)
+                        const estadoSelect = document.getElementById('estado');
+                        const estadoSigla = data.endereco.estado || '';
+                        // Tenta encontrar pela sigla
+                        for (let option of estadoSelect.options) {
+                            if (option.value === estadoSigla) {
+                                estadoSelect.value = estadoSigla;
+                                break;
+                            }
+                        }
+                    } else {
+                        alert(data.message || 'CEP não encontrado. Por favor, preencha os dados manualmente.');
                     }
                 })
                 .catch(error => {
                     console.error('Erro ao buscar CEP:', error);
+                    button.disabled = false;
+                    button.innerHTML = originalHtml;
+                    alert('Erro ao buscar CEP. Por favor, preencha os dados manualmente.');
                 });
         }
 
         function salvarEndereco() {
+            // Limpar CEP (remover hífen) antes de salvar
+            const cepValue = document.getElementById('cep').value.replace(/\D/g, '');
+
+            if (cepValue.length !== 8) {
+                alert('CEP deve ter 8 dígitos');
+                return;
+            }
+
             const formData = {
-                cep: document.getElementById('cep').value,
+                cep: cepValue,
                 rua: document.getElementById('rua').value,
                 numero: document.getElementById('numero').value,
                 complemento: document.getElementById('complemento').value,
                 bairro: document.getElementById('bairro').value,
                 cidade: document.getElementById('cidade').value,
                 estado: document.getElementById('estado').value,
+                tipo: document.getElementById('tipo').value,
                 principal: document.getElementById('principal').checked
             };
 
@@ -421,11 +520,10 @@
                 .then(response => response.json())
                 .then(data => {
                     if (data.success) {
-                        alert(data.message);
                         fecharModalEndereco();
                         location.reload(); // Recarregar para mostrar o novo endereço
                     } else {
-                        alert(data.message);
+                        alert(data.message || 'Erro ao salvar endereço. Tente novamente.');
                     }
                 })
                 .catch(error => {
@@ -495,13 +593,9 @@
                 });
         }
 
-        // Máscara para CEP
-        document.getElementById('cep').addEventListener('input', function(e) {
-            let value = e.target.value.replace(/\D/g, '');
-            if (value.length > 5) {
-                value = value.substring(0, 5) + '-' + value.substring(5, 8);
-            }
-            e.target.value = value;
+        // Inicializar máscara do CEP quando a página carregar
+        document.addEventListener('DOMContentLoaded', function() {
+            inicializarMascaraCEP();
         });
 
         // Validação do formulário

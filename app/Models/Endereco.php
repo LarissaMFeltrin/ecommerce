@@ -22,6 +22,7 @@ class Endereco extends Model
         'estado',
         'pais',
         'tipo',
+        'ativo',
         'empresa_id',
     ];
 
@@ -58,6 +59,11 @@ class Endereco extends Model
     }
 
     // Acessors
+    public function getRuaAttribute()
+    {
+        return $this->logradouro;
+    }
+
     public function getEnderecoCompletoAttribute()
     {
         $endereco = $this->logradouro;

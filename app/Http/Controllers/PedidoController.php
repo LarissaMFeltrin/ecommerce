@@ -11,8 +11,10 @@ use App\Models\Pagamento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Schema as SchemaFacade;
 
 class PedidoController extends Controller
 {
@@ -107,7 +109,7 @@ class PedidoController extends Controller
 
         // Adicionar validação de cupom apenas se a tabela existir
         try {
-            if (\Schema::hasTable('cupons')) {
+            if (SchemaFacade::hasTable('cupons')) {
                 $rules['cupom_codigo'] = 'nullable|exists:cupons,codigo';
             } else {
                 $rules['cupom_codigo'] = 'nullable|string|max:50';
@@ -313,7 +315,7 @@ class PedidoController extends Controller
     }
 
     /**
-     * Buscar endereço por CEP (simulado)
+     * Buscar endereço por CEP usando ViaCEP
      */
     public function buscarCep(Request $request)
     {
@@ -321,22 +323,53 @@ class PedidoController extends Controller
             'cep' => 'required|string|size:8',
         ]);
 
-        // Simulação de busca de CEP
-        // Em produção, você integraria com uma API de CEP
-        $cep = $request->cep;
+        $cep = preg_replace('/[^0-9]/', '', $request->cep);
 
-        // Exemplo de resposta simulada
-        $endereco = [
-            'rua' => 'Rua Exemplo',
-            'bairro' => 'Bairro Exemplo',
-            'cidade' => 'Cidade Exemplo',
-            'estado' => 'SP',
-        ];
+        if (strlen($cep) !== 8) {
+            return response()->json([
+                'success' => false,
+                'message' => 'CEP deve ter 8 dígitos'
+            ], 400);
+        }
 
-        return response()->json([
-            'success' => true,
-            'endereco' => $endereco,
-        ]);
+        try {
+            // Buscar CEP usando ViaCEP (API gratuita)
+            $response = Http::timeout(10)->get("https://viacep.com.br/ws/{$cep}/json/");
+
+            if (!$response->successful()) {
+                throw new \Exception('Erro ao consultar ViaCEP');
+            }
+
+            $data = $response->json();
+
+            // Verificar se o CEP foi encontrado
+            if (isset($data['erro'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'CEP não encontrado. Por favor, preencha os dados manualmente.'
+                ], 404);
+            }
+
+            // Mapear resposta da ViaCEP para nosso formato
+            $endereco = [
+                'rua' => $data['logradouro'] ?? '',
+                'bairro' => $data['bairro'] ?? '',
+                'cidade' => $data['localidade'] ?? '',
+                'estado' => $data['uf'] ?? '',
+            ];
+
+            return response()->json([
+                'success' => true,
+                'endereco' => $endereco,
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Erro ao buscar CEP: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erro ao buscar CEP. Por favor, preencha os dados manualmente.'
+            ], 500);
+        }
     }
 
     /**
@@ -345,32 +378,40 @@ class PedidoController extends Controller
     public function salvarEndereco(Request $request)
     {
         $request->validate([
-            'cep' => 'required|string|size:8',
+            'cep' => 'required|string|min:8|max:9',
             'rua' => 'required|string|max:255',
             'numero' => 'required|string|max:20',
             'complemento' => 'nullable|string|max:255',
             'bairro' => 'required|string|max:255',
             'cidade' => 'required|string|max:255',
-            'estado' => 'required|string|size:2',
-            'principal' => 'boolean',
+            'estado' => 'required|string|min:2|max:50',
+            'tipo' => 'required|in:residencial,comercial,cobranca,entrega',
+            'principal' => 'nullable|boolean',
         ]);
 
         try {
-            // Se for principal, desmarcar outros endereços
-            if ($request->principal) {
-                Endereco::porUsuario(Auth::id())->update(['principal' => false]);
+            // Limpar CEP (remover hífen)
+            $cep = preg_replace('/[^0-9]/', '', $request->cep);
+
+            // Garantir que o estado está em maiúsculas e tem 2 caracteres
+            $estado = strtoupper($request->estado);
+            if (strlen($estado) > 2) {
+                // Se vier como nome completo, converter para sigla
+                $estado = $this->converterEstadoParaSigla($estado);
             }
 
             $endereco = Endereco::create([
                 'id_usuario' => Auth::id(),
-                'cep' => $request->cep,
-                'rua' => $request->rua,
+                'cep' => $cep,
+                'logradouro' => $request->rua, // Mapear 'rua' para 'logradouro'
                 'numero' => $request->numero,
-                'complemento' => $request->complemento,
+                'complemento' => $request->complemento ?? null,
                 'bairro' => $request->bairro,
                 'cidade' => $request->cidade,
-                'estado' => $request->estado,
-                'principal' => $request->principal ?? false,
+                'estado' => $estado,
+                'pais' => 'Brasil',
+                'tipo' => $request->tipo ?? 'residencial', // Usar o tipo selecionado pelo usuário
+                'ativo' => true,
             ]);
 
             return response()->json([
@@ -379,10 +420,79 @@ class PedidoController extends Controller
                 'message' => 'Endereço salvo com sucesso!'
             ]);
         } catch (\Exception $e) {
+            Log::error('Erro ao salvar endereço: ' . $e->getMessage());
+            Log::error('Stack trace: ' . $e->getTraceAsString());
+
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao salvar endereço. Tente novamente.'
-            ]);
+                'message' => 'Erro ao salvar endereço: ' . $e->getMessage()
+            ], 500);
         }
+    }
+
+    /**
+     * Converter nome do estado para sigla
+     */
+    private function converterEstadoParaSigla($estado)
+    {
+        $estados = [
+            'ACRE' => 'AC',
+            'AC' => 'AC',
+            'ALAGOAS' => 'AL',
+            'AL' => 'AL',
+            'AMAPÁ' => 'AP',
+            'AP' => 'AP',
+            'AMAZONAS' => 'AM',
+            'AM' => 'AM',
+            'BAHIA' => 'BA',
+            'BA' => 'BA',
+            'CEARÁ' => 'CE',
+            'CE' => 'CE',
+            'DISTRITO FEDERAL' => 'DF',
+            'DF' => 'DF',
+            'ESPÍRITO SANTO' => 'ES',
+            'ES' => 'ES',
+            'GOIÁS' => 'GO',
+            'GO' => 'GO',
+            'MARANHÃO' => 'MA',
+            'MA' => 'MA',
+            'MATO GROSSO' => 'MT',
+            'MT' => 'MT',
+            'MATO GROSSO DO SUL' => 'MS',
+            'MS' => 'MS',
+            'MINAS GERAIS' => 'MG',
+            'MG' => 'MG',
+            'PARÁ' => 'PA',
+            'PA' => 'PA',
+            'PARAÍBA' => 'PB',
+            'PB' => 'PB',
+            'PARANÁ' => 'PR',
+            'PR' => 'PR',
+            'PERNAMBUCO' => 'PE',
+            'PE' => 'PE',
+            'PIAUÍ' => 'PI',
+            'PI' => 'PI',
+            'RIO DE JANEIRO' => 'RJ',
+            'RJ' => 'RJ',
+            'RIO GRANDE DO NORTE' => 'RN',
+            'RN' => 'RN',
+            'RIO GRANDE DO SUL' => 'RS',
+            'RS' => 'RS',
+            'RONDÔNIA' => 'RO',
+            'RO' => 'RO',
+            'RORAIMA' => 'RR',
+            'RR' => 'RR',
+            'SANTA CATARINA' => 'SC',
+            'SC' => 'SC',
+            'SÃO PAULO' => 'SP',
+            'SP' => 'SP',
+            'SERGIPE' => 'SE',
+            'SE' => 'SE',
+            'TOCANTINS' => 'TO',
+            'TO' => 'TO',
+        ];
+
+        $estadoUpper = strtoupper($estado);
+        return $estados[$estadoUpper] ?? $estado;
     }
 }
