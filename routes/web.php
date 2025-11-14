@@ -72,7 +72,7 @@ Route::middleware('auth')->group(function () {
     // Endereços
     Route::post('/enderecos/buscar-cep', [PedidoController::class, 'buscarCep'])->name('enderecos.buscar-cep');
     Route::post('/enderecos', [PedidoController::class, 'salvarEndereco'])->name('enderecos.store');
-    
+
     // Frete
     Route::post('/frete/calcular', [PedidoController::class, 'calcularFrete'])->name('frete.calcular');
 });
@@ -146,8 +146,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/modalidades-frete/{modalidadeFrete}', [AdminController::class, 'atualizarModalidadeFrete'])->name('modalidades-frete.update');
 });
 
-// Webhook para notificações de pagamento (não requer autenticação)
-Route::post('/webhooks/pagamento', [PagamentoController::class, 'webhook'])->name('webhooks.pagamento');
+// Webhook para notificações de pagamento do Mercado Pago (não requer autenticação)
+Route::post('/webhooks/mercadopago', [PagamentoController::class, 'webhook'])->name('webhooks.mercadopago');
 
 // Rotas AJAX para avaliações
 Route::post('/avaliacoes/{avaliacao}/util', [AvaliacaoController::class, 'marcarUtil'])->name('avaliacoes.util');

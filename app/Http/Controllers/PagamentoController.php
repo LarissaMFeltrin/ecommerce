@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Pagamento;
 use App\Models\Pedido;
 use App\Models\Usuario;
+use App\Services\MercadoPagoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,13 @@ use Illuminate\Support\Str;
 
 class PagamentoController extends Controller
 {
+    private MercadoPagoService $mercadoPagoService;
+
+    public function __construct(MercadoPagoService $mercadoPagoService)
+    {
+        $this->mercadoPagoService = $mercadoPagoService;
+    }
+
     /**
      * Processar pagamento do pedido
      */
@@ -37,38 +45,32 @@ class PagamentoController extends Controller
         try {
             DB::beginTransaction();
 
-            // Simular processamento do pagamento baseado no tipo
-            $resultado = $this->simularProcessamento($pagamento, $request);
+            // Processar pagamento real com Mercado Pago
+            $resultado = $this->processarPagamentoReal($pagamento, $pedido, $request);
 
             if ($resultado['sucesso']) {
-                // Atualizar status do pagamento
-                $pagamento->update([
-                    'status' => 'aprovado',
-                    'referencia_externa' => $resultado['referencia'],
-                    'processado_em' => now(),
-                ]);
+                if (isset($resultado['status']) && $resultado['status'] === 'aprovado') {
+                    // Atualizar status do pedido
+                    $pedido->update(['status' => 'aprovado']);
 
-                // Atualizar status do pedido
-                $pedido->update(['status' => 'aprovado']);
+                    // Enviar notificação de sucesso
+                    $this->enviarNotificacaoPagamento($pedido, 'aprovado');
 
-                // Enviar notificação de sucesso
-                $this->enviarNotificacaoPagamento($pedido, 'aprovado');
+                    DB::commit();
 
-                DB::commit();
+                    return redirect()->route('pedidos.show', $pedido)
+                        ->with('success', 'Pagamento aprovado com sucesso! Seu pedido está sendo processado.');
+                } else {
+                    // Pagamento pendente (PIX ou Boleto)
+                    DB::commit();
 
-                return redirect()->route('pedidos.show', $pedido)
-                    ->with('success', 'Pagamento aprovado com sucesso! Seu pedido está sendo processado.');
+                    return redirect()->route('pagamentos.instrucoes', $pedido)
+                        ->with('success', 'Pagamento criado com sucesso! Siga as instruções para concluir o pagamento.');
+                }
             } else {
-                // Atualizar status do pagamento para falha
-                $pagamento->update([
-                    'status' => 'falhou',
-                    'referencia_externa' => $resultado['referencia'],
-                    'processado_em' => now(),
-                ]);
-
                 DB::commit();
 
-                return back()->with('error', 'Falha no processamento do pagamento: ' . $resultado['mensagem']);
+                return back()->with('error', 'Falha no processamento do pagamento: ' . ($resultado['mensagem'] ?? 'Erro desconhecido'));
             }
         } catch (\Exception $e) {
             DB::rollBack();
@@ -79,186 +81,91 @@ class PagamentoController extends Controller
     }
 
     /**
-     * Simular processamento de pagamento (em produção, integraria com gateway real)
+     * Processar pagamento real com Mercado Pago
      */
-    private function simularProcessamento(Pagamento $pagamento, Request $request)
+    private function processarPagamentoReal(Pagamento $pagamento, Pedido $pedido, Request $request): array
     {
         $tipo = $pagamento->tipo;
-        $referencia = 'SIM_' . Str::random(8) . '_' . time();
 
         switch ($tipo) {
             case 'pix':
-                return $this->simularPix($pagamento, $referencia);
+                return $this->mercadoPagoService->criarPix($pagamento, $pedido);
 
             case 'cartao_credito':
-                return $this->simularCartaoCredito($pagamento, $request, $referencia);
+                $dadosCartao = [
+                    'token' => $request->input('token'),
+                    'payment_method_id' => $request->input('payment_method_id', 'visa'),
+                    'cardholder_name' => $request->input('cardholder_name'),
+                    'card_number' => $request->input('card_number'),
+                    'expiration_month' => $request->input('expiration_month'),
+                    'expiration_year' => $request->input('expiration_year'),
+                    'security_code' => $request->input('security_code'),
+                ];
+                $parcelas = (int) $request->input('installments', 1);
+                return $this->mercadoPagoService->criarCartaoCredito($pagamento, $pedido, $dadosCartao, $parcelas);
 
             case 'cartao_debito':
-                return $this->simularCartaoDebito($pagamento, $request, $referencia);
+                // Cartão de débito usa o mesmo método do crédito no Mercado Pago
+                $dadosCartao = [
+                    'token' => $request->input('token'),
+                    'payment_method_id' => $request->input('payment_method_id', 'visa'),
+                    'cardholder_name' => $request->input('cardholder_name'),
+                    'card_number' => $request->input('card_number'),
+                    'expiration_month' => $request->input('expiration_month'),
+                    'expiration_year' => $request->input('expiration_year'),
+                    'security_code' => $request->input('security_code'),
+                ];
+                return $this->mercadoPagoService->criarCartaoCredito($pagamento, $pedido, $dadosCartao, 1);
 
             case 'boleto':
-                return $this->simularBoleto($pagamento, $referencia);
+                return $this->mercadoPagoService->criarBoleto($pagamento, $pedido);
 
             default:
                 return [
                     'sucesso' => false,
                     'mensagem' => 'Forma de pagamento não suportada.',
-                    'referencia' => $referencia
                 ];
         }
     }
 
-    /**
-     * Simular processamento PIX
-     */
-    private function simularPix(Pagamento $pagamento, string $referencia)
-    {
-        // Simular 95% de sucesso para PIX
-        $sucesso = rand(1, 100) <= 95;
-
-        if ($sucesso) {
-            return [
-                'sucesso' => true,
-                'mensagem' => 'PIX processado com sucesso',
-                'referencia' => $referencia
-            ];
-        }
-
-        return [
-            'sucesso' => false,
-            'mensagem' => 'PIX expirado ou rejeitado',
-            'referencia' => $referencia
-        ];
-    }
 
     /**
-     * Simular processamento de cartão de crédito
-     */
-    private function simularCartaoCredito(Pagamento $pagamento, Request $request, string $referencia)
-    {
-        // Simular validação de cartão
-        $numeroCartao = $request->input('numero_cartao', '');
-        $cvv = $request->input('cvv', '');
-        $validade = $request->input('validade', '');
-
-        if (empty($numeroCartao) || empty($cvv) || empty($validade)) {
-            return [
-                'sucesso' => false,
-                'mensagem' => 'Dados do cartão incompletos',
-                'referencia' => $referencia
-            ];
-        }
-
-        // Simular 90% de sucesso para cartão de crédito
-        $sucesso = rand(1, 100) <= 90;
-
-        if ($sucesso) {
-            return [
-                'sucesso' => true,
-                'mensagem' => 'Cartão de crédito aprovado',
-                'referencia' => $referencia
-            ];
-        }
-
-        return [
-            'sucesso' => false,
-            'mensagem' => 'Cartão de crédito recusado',
-            'referencia' => $referencia
-        ];
-    }
-
-    /**
-     * Simular processamento de cartão de débito
-     */
-    private function simularCartaoDebito(Pagamento $pagamento, string $referencia)
-    {
-        // Simular 85% de sucesso para cartão de débito
-        $sucesso = rand(1, 100) <= 85;
-
-        if ($sucesso) {
-            return [
-                'sucesso' => true,
-                'mensagem' => 'Cartão de débito aprovado',
-                'referencia' => $referencia
-            ];
-        }
-
-        return [
-            'sucesso' => false,
-            'mensagem' => 'Saldo insuficiente ou cartão recusado',
-            'referencia' => $referencia
-        ];
-    }
-
-    /**
-     * Simular processamento de boleto
-     */
-    private function simularBoleto(Pagamento $pagamento, string $referencia)
-    {
-        // Boleto sempre é "processado" (aguardando pagamento)
-        return [
-            'sucesso' => true,
-            'mensagem' => 'Boleto gerado com sucesso',
-            'referencia' => $referencia
-        ];
-    }
-
-    /**
-     * Webhook para notificações de pagamento (simulado)
+     * Webhook para notificações de pagamento do Mercado Pago
      */
     public function webhook(Request $request)
     {
-        Log::info('Webhook recebido', $request->all());
+        Log::info('Webhook Mercado Pago recebido', $request->all());
 
         try {
-            $tipo = $request->input('tipo');
-            $pedidoId = $request->input('pedido_id');
-            $status = $request->input('status');
-            $referencia = $request->input('referencia');
+            $dados = $request->all();
 
-            $pedido = Pedido::find($pedidoId);
-            if (!$pedido) {
-                return response()->json(['error' => 'Pedido não encontrado'], 404);
+            // Processar webhook do Mercado Pago
+            $resultado = $this->mercadoPagoService->processarWebhook($dados);
+
+            if ($resultado['sucesso']) {
+                // Buscar pagamento atualizado
+                if (isset($dados['data']['id'])) {
+                    $paymentId = $dados['data']['id'];
+                    $pagamento = Pagamento::where('codigo_transacao', $paymentId)->first();
+
+                    if ($pagamento) {
+                        $pedido = $pagamento->pedido;
+
+                        // Enviar notificação baseado no status
+                        if ($resultado['status'] === 'aprovado') {
+                            $this->enviarNotificacaoPagamento($pedido, 'aprovado');
+                        } elseif ($resultado['status'] === 'cancelado' || $resultado['status'] === 'falhou') {
+                            $this->enviarNotificacaoPagamento($pedido, $resultado['status']);
+                        }
+                    }
+                }
+
+                return response()->json(['success' => true], 200);
             }
 
-            $pagamento = $pedido->pagamentos()->where('referencia_externa', $referencia)->first();
-            if (!$pagamento) {
-                return response()->json(['error' => 'Pagamento não encontrado'], 404);
-            }
-
-            DB::beginTransaction();
-
-            // Atualizar status do pagamento
-            $pagamento->update([
-                'status' => $status,
-                'processado_em' => now(),
-            ]);
-
-            // Atualizar status do pedido baseado no status do pagamento
-            switch ($status) {
-                case 'aprovado':
-                    $pedido->update(['status' => 'aprovado']);
-                    $this->enviarNotificacaoPagamento($pedido, 'aprovado');
-                    break;
-
-                case 'falhou':
-                    $pedido->update(['status' => 'pendente']);
-                    $this->enviarNotificacaoPagamento($pedido, 'falhou');
-                    break;
-
-                case 'cancelado':
-                    $pedido->update(['status' => 'cancelado']);
-                    $this->enviarNotificacaoPagamento($pedido, 'cancelado');
-                    break;
-            }
-
-            DB::commit();
-
-            return response()->json(['success' => true]);
+            return response()->json(['error' => $resultado['mensagem'] ?? 'Erro ao processar webhook'], 400);
         } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error('Erro no webhook: ' . $e->getMessage());
-
+            Log::error('Erro no webhook do Mercado Pago: ' . $e->getMessage());
             return response()->json(['error' => 'Erro interno'], 500);
         }
     }
@@ -297,7 +204,58 @@ class PagamentoController extends Controller
             return back()->with('error', 'Pagamento não encontrado.');
         }
 
-        return view('pagamentos.instrucoes', compact('pedido', 'pagamento'));
+        // Se o pagamento ainda não foi processado, processar agora
+        if ($pagamento->status === 'pendente' && !$pagamento->codigo_transacao) {
+            try {
+                $resultado = $this->processarPagamentoReal($pagamento, $pedido, request());
+
+                if (!$resultado['sucesso']) {
+                    return back()->with('error', 'Erro ao gerar pagamento: ' . ($resultado['mensagem'] ?? 'Erro desconhecido'));
+                }
+
+                // Recarregar pagamento com dados atualizados
+                $pagamento->refresh();
+
+                // Passar dados adicionais para a view
+                $dadosPagamento = $resultado;
+            } catch (\Exception $e) {
+                Log::error('Erro ao processar pagamento para instruções: ' . $e->getMessage());
+                return back()->with('error', 'Erro ao processar pagamento. Tente novamente.');
+            }
+        } else {
+            // Buscar dados do pagamento do Mercado Pago se já existe
+            if ($pagamento->codigo_transacao) {
+                $payment = $this->mercadoPagoService->consultarPagamento($pagamento->codigo_transacao);
+                $dadosPagamento = $payment ? $this->extrairDadosPagamento($payment, $pagamento->tipo) : null;
+            } else {
+                $dadosPagamento = null;
+            }
+        }
+
+        return view('pagamentos.instrucoes', compact('pedido', 'pagamento', 'dadosPagamento'));
+    }
+
+    /**
+     * Extrair dados do pagamento para exibição
+     */
+    private function extrairDadosPagamento($payment, string $tipo): array
+    {
+        $dados = [
+            'payment_id' => $payment->id,
+            'status' => $payment->status,
+        ];
+
+        if ($tipo === 'pix' && isset($payment->point_of_interaction->transaction_data->qr_code)) {
+            $dados['qr_code'] = $payment->point_of_interaction->transaction_data->qr_code;
+            $dados['qr_code_base64'] = $payment->point_of_interaction->transaction_data->qr_code_base64 ?? null;
+            $dados['ticket_url'] = $payment->point_of_interaction->transaction_data->ticket_url ?? null;
+        } elseif ($tipo === 'boleto' && isset($payment->transaction_details->external_resource_url)) {
+            $dados['boleto_url'] = $payment->transaction_details->external_resource_url;
+            $dados['barcode'] = $payment->transaction_details->net_received_amount ?? null;
+            $dados['date_of_expiration'] = $payment->date_of_expiration ?? null;
+        }
+
+        return $dados;
     }
 
     /**
@@ -317,6 +275,19 @@ class PagamentoController extends Controller
 
         try {
             DB::beginTransaction();
+
+            // Buscar pagamento ativo
+            $pagamento = $pedido->pagamentos()->where('status', '!=', 'cancelado')->first();
+
+            if ($pagamento && $pagamento->codigo_transacao) {
+                // Cancelar no Mercado Pago
+                $cancelado = $this->mercadoPagoService->cancelarPagamento($pagamento->codigo_transacao);
+
+                if (!$cancelado) {
+                    DB::rollBack();
+                    return back()->with('error', 'Erro ao cancelar pagamento no Mercado Pago.');
+                }
+            }
 
             // Cancelar pagamentos
             $pedido->pagamentos()->update(['status' => 'cancelado']);
@@ -362,17 +333,46 @@ class PagamentoController extends Controller
         try {
             DB::beginTransaction();
 
-            // Criar reembolso
-            $reembolso = Pagamento::create([
+            // Buscar pagamento aprovado
+            $pagamento = $pedido->pagamentos()->where('status', 'aprovado')->first();
+
+            if (!$pagamento || !$pagamento->codigo_transacao) {
+                DB::rollBack();
+                return back()->with('error', 'Pagamento não encontrado ou não pode ser reembolsado.');
+            }
+
+            // Reembolsar no Mercado Pago
+            $resultado = $this->mercadoPagoService->reembolsarPagamento($pagamento->codigo_transacao);
+
+            if (!$resultado['sucesso']) {
+                DB::rollBack();
+                return back()->with('error', 'Erro ao processar reembolso: ' . ($resultado['mensagem'] ?? 'Erro desconhecido'));
+            }
+
+            // Atualizar status do pagamento
+            $pagamento->update([
+                'status' => 'reembolsado',
+                'processado_em' => now(),
+            ]);
+
+            // Criar registro de reembolso
+            Pagamento::create([
                 'id_pedido' => $pedido->id,
                 'tipo' => 'reembolso',
-                'status' => 'processando',
-                'valor' => -$pedido->valor_total, // Valor negativo para reembolso
-                'referencia_externa' => 'REEMB_' . Str::random(8) . '_' . time(),
+                'status' => 'reembolsado',
+                'valor' => -$pagamento->valor,
+                'referencia_externa' => $resultado['refund_id'] ?? 'REEMB_' . Str::random(8) . '_' . time(),
+                'codigo_transacao' => $resultado['refund_id'] ?? null,
+                'processado_em' => now(),
             ]);
 
             // Atualizar status do pedido
             $pedido->update(['status' => 'reembolsado']);
+
+            // Restaurar estoque
+            foreach ($pedido->itens as $item) {
+                $item->produto->increment('estoque', $item->quantidade);
+            }
 
             // Enviar notificação
             $this->enviarNotificacaoPagamento($pedido, 'reembolsado');
@@ -380,12 +380,12 @@ class PagamentoController extends Controller
             DB::commit();
 
             return redirect()->route('pedidos.show', $pedido)
-                ->with('success', 'Solicitação de reembolso enviada com sucesso!');
+                ->with('success', 'Reembolso processado com sucesso!');
         } catch (\Exception $e) {
             DB::rollBack();
-            Log::error('Erro ao solicitar reembolso: ' . $e->getMessage());
+            Log::error('Erro ao processar reembolso: ' . $e->getMessage());
 
-            return back()->with('error', 'Erro ao solicitar reembolso. Tente novamente.');
+            return back()->with('error', 'Erro ao processar reembolso. Tente novamente.');
         }
     }
 }
