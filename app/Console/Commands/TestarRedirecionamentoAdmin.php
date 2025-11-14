@@ -51,12 +51,12 @@ class TestarRedirecionamentoAdmin extends Command
             $this->error('❌ Usuário não é administrador!');
             $this->info('🔍 Verificando tabela de administradores...');
 
-            $adminRecord = Administrador::where('id_usuario', $admin->id)->first();
+            $adminRecord = Administrador::with('usuario')->where('id_usuario', $admin->id)->first();
             if ($adminRecord) {
                 $this->info("📋 Registro encontrado na tabela administradores:");
                 $this->info("   - ID: {$adminRecord->id}");
-                $this->info("   - Nome: {$adminRecord->nome}");
-                $this->info("   - Email: {$adminRecord->email}");
+                $this->info("   - Nome: " . ($adminRecord->usuario->nome ?? 'N/A'));
+                $this->info("   - Email: " . ($adminRecord->usuario->email ?? 'N/A'));
                 $this->info("   - Tipo: {$adminRecord->tipo}");
                 $this->info("   - Ativo: " . ($adminRecord->ativo ? 'Sim' : 'Não'));
             } else {

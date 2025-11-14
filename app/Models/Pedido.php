@@ -14,6 +14,7 @@ class Pedido extends Model
     protected $fillable = [
         'id_usuario',
         'id_endereco',
+        'id_modalidade_frete',
         'id_cupom',
         'valor_subtotal',
         'valor_frete',
@@ -32,8 +33,8 @@ class Pedido extends Model
     ];
 
     // Configurar timestamps personalizados
-    const CREATED_AT = 'criado_em';
-    const UPDATED_AT = null; // Não temos updated_at na tabela
+    // Usar created_at padrão do Laravel (a tabela tem timestamps())
+    public $timestamps = true;
 
     // Relacionamentos
     public function empresa()
@@ -54,6 +55,11 @@ class Pedido extends Model
     public function cupom()
     {
         return $this->belongsTo(Cupom::class, 'id_cupom');
+    }
+
+    public function modalidadeFrete()
+    {
+        return $this->belongsTo(ModalidadeFrete::class, 'id_modalidade_frete');
     }
 
     public function itens()
@@ -84,7 +90,54 @@ class Pedido extends Model
 
     public function scopeRecentes($query)
     {
-        return $query->orderBy('criado_em', 'desc');
+        return $query->orderBy('created_at', 'desc');
+    }
+
+    // Accessor para compatibilidade com código que usa criado_em
+    public function getCriadoEmAttribute()
+    {
+        return $this->created_at;
+    }
+
+    // Acessors e Mutators para mapear nomes de atributos
+    public function getValorTotalAttribute()
+    {
+        return $this->attributes['total'] ?? null;
+    }
+
+    public function setValorTotalAttribute($value)
+    {
+        $this->attributes['total'] = $value;
+    }
+
+    public function getValorSubtotalAttribute()
+    {
+        return $this->attributes['subtotal'] ?? null;
+    }
+
+    public function setValorSubtotalAttribute($value)
+    {
+        $this->attributes['subtotal'] = $value;
+    }
+
+    public function getValorFreteAttribute()
+    {
+        return $this->attributes['frete'] ?? null;
+    }
+
+    public function setValorFreteAttribute($value)
+    {
+        $this->attributes['frete'] = $value;
+    }
+
+    public function getValorDescontoAttribute()
+    {
+        return $this->attributes['desconto'] ?? null;
+    }
+
+    public function setValorDescontoAttribute($value)
+    {
+        $this->attributes['desconto'] = $value;
     }
 
     // Acessors

@@ -60,17 +60,16 @@ class ListarUsuariosSenhas extends Command
         $this->info("\n👑 ADMINISTRADORES:");
         $this->info('-------------------');
 
-        $administradores = Administrador::all();
+        $administradores = Administrador::with('usuario')->get();
         if ($administradores->count() > 0) {
-            $headers = ['ID', 'Nome', 'Email', 'Senha', 'Tipo', 'Ativo'];
+            $headers = ['ID', 'Nome', 'Email', 'Tipo', 'Ativo'];
             $rows = [];
 
             foreach ($administradores as $admin) {
                 $rows[] = [
                     $admin->id,
-                    $admin->nome,
-                    $admin->email,
-                    $admin->senha,
+                    $admin->usuario->nome ?? 'N/A',
+                    $admin->usuario->email ?? 'N/A',
                     $admin->tipo,
                     $admin->ativo ? 'Sim' : 'Não'
                 ];

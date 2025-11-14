@@ -8,10 +8,14 @@ use App\Models\Endereco;
 use App\Models\Cupom;
 use App\Models\ItemPedido;
 use App\Models\Pagamento;
+use App\Services\FreteService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Schema as SchemaFacade;
 
 class PedidoController extends Controller
 {
@@ -32,17 +36,17 @@ class PedidoController extends Controller
         $order = $request->get('order', 'recente');
         switch ($order) {
             case 'antigo':
-                $query->orderBy('criado_em', 'asc');
+                $query->orderBy('created_at', 'asc');
                 break;
             case 'valor_maior':
-                $query->orderBy('valor_total', 'desc');
+                $query->orderBy('total', 'desc');
                 break;
             case 'valor_menor':
-                $query->orderBy('valor_total', 'asc');
+                $query->orderBy('total', 'asc');
                 break;
             case 'recente':
             default:
-                $query->orderBy('criado_em', 'desc');
+                $query->orderBy('created_at', 'desc');
                 break;
         }
 
@@ -77,12 +81,17 @@ class PedidoController extends Controller
         // Buscar endereços do usuário
         $enderecos = Endereco::porUsuario(Auth::id())->get();
 
-        // Buscar cupons válidos
-        $cupons = Cupom::ativo()->valido()->get();
+        // Buscar cupons válidos (se a tabela existir)
+        try {
+            $cupons = Cupom::ativo()->valido()->get();
+        } catch (\Exception $e) {
+            // Se a tabela não existir ou houver erro, usar array vazio
+            $cupons = collect([]);
+        }
 
-        // Calcular totais
+        // Calcular totais (frete será calculado dinamicamente via AJAX)
         $subtotal = $itensCarrinho->sum('subtotal');
-        $frete = 0; // Frete grátis por enquanto
+        $frete = 0; // Será calculado quando o endereço for selecionado
         $total = $subtotal + $frete;
 
         return view('pedidos.create', compact('itensCarrinho', 'enderecos', 'cupons', 'subtotal', 'frete', 'total'));
@@ -93,12 +102,25 @@ class PedidoController extends Controller
      */
     public function store(Request $request)
     {
-        $validator = Validator::make($request->all(), [
+        $rules = [
             'endereco_id' => 'required|exists:enderecos,id',
-            'cupom_codigo' => 'nullable|exists:cupons,codigo',
+            'modalidade_frete_id' => 'required|exists:modalidades_frete,id',
             'forma_pagamento' => 'required|in:pix,cartao_credito,cartao_debito,boleto',
             'observacoes' => 'nullable|string|max:500',
-        ]);
+        ];
+
+        // Adicionar validação de cupom apenas se a tabela existir
+        try {
+            if (SchemaFacade::hasTable('cupons')) {
+                $rules['cupom_codigo'] = 'nullable|exists:cupons,codigo';
+            } else {
+                $rules['cupom_codigo'] = 'nullable|string|max:50';
+            }
+        } catch (\Exception $e) {
+            $rules['cupom_codigo'] = 'nullable|string|max:50';
+        }
+
+        $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
             return back()->withErrors($validator)->withInput();
@@ -129,25 +151,60 @@ class PedidoController extends Controller
             $cupom = null;
             $desconto = 0;
             if ($request->cupom_codigo) {
-                $cupom = Cupom::ativo()->where('codigo', $request->cupom_codigo)->first();
-                if ($cupom && $cupom->isValido()) {
-                    $subtotal = $itensCarrinho->sum('subtotal');
-                    $desconto = $cupom->calcularDesconto($subtotal);
+                try {
+                    $cupom = Cupom::ativo()->where('codigo', $request->cupom_codigo)->first();
+                    if ($cupom) {
+                        $subtotal = $itensCarrinho->sum('subtotal');
+                        if ($cupom->isValido($subtotal)) {
+                            $desconto = $cupom->calcularDesconto($subtotal);
+                        } else {
+                            $cupom = null; // Cupom não é válido
+                        }
+                    }
+                } catch (\Exception $e) {
+                    // Se houver erro ao buscar cupom, ignorar
+                    $cupom = null;
                 }
             }
 
-            // Calcular totais
+            // Buscar endereço e calcular frete
+            $endereco = Endereco::find($request->endereco_id);
+            $freteService = new FreteService();
+            $pesoTotal = $freteService->calcularPesoTotal($itensCarrinho);
+
+            // Calcular frete
+            $freteInfo = $freteService->calcularFreteModalidade(
+                $request->modalidade_frete_id,
+                $pesoTotal,
+                $endereco->cep
+            );
+
+            if (!$freteInfo) {
+                return back()->with('error', 'Modalidade de frete inválida.')->withInput();
+            }
+
+            $frete = $freteInfo['valor'];
+
+            // Verificar frete grátis
             $subtotal = $itensCarrinho->sum('subtotal');
-            $frete = 0; // Frete grátis por enquanto
+            if ($freteService->verificarFreteGratis($subtotal)) {
+                $frete = 0;
+            }
+
+            // Calcular totais
             $total = $subtotal + $frete - $desconto;
 
             // Criar pedido
             $pedido = Pedido::create([
                 'id_usuario' => Auth::id(),
                 'id_endereco' => $request->endereco_id,
+                'id_modalidade_frete' => $request->modalidade_frete_id,
                 'id_cupom' => $cupom ? $cupom->id : null,
                 'status' => 'pendente',
-                'valor_total' => $total,
+                'subtotal' => $subtotal,
+                'frete' => $frete,
+                'desconto' => $desconto,
+                'total' => $total,
                 'observacoes' => $request->observacoes,
             ]);
 
@@ -286,7 +343,7 @@ class PedidoController extends Controller
     }
 
     /**
-     * Buscar endereço por CEP (simulado)
+     * Buscar endereço por CEP usando ViaCEP
      */
     public function buscarCep(Request $request)
     {
@@ -294,22 +351,53 @@ class PedidoController extends Controller
             'cep' => 'required|string|size:8',
         ]);
 
-        // Simulação de busca de CEP
-        // Em produção, você integraria com uma API de CEP
-        $cep = $request->cep;
+        $cep = preg_replace('/[^0-9]/', '', $request->cep);
 
-        // Exemplo de resposta simulada
-        $endereco = [
-            'rua' => 'Rua Exemplo',
-            'bairro' => 'Bairro Exemplo',
-            'cidade' => 'Cidade Exemplo',
-            'estado' => 'SP',
-        ];
+        if (strlen($cep) !== 8) {
+            return response()->json([
+                'success' => false,
+                'message' => 'CEP deve ter 8 dígitos'
+            ], 400);
+        }
 
-        return response()->json([
-            'success' => true,
-            'endereco' => $endereco,
-        ]);
+        try {
+            // Buscar CEP usando ViaCEP (API gratuita)
+            $response = Http::timeout(10)->get("https://viacep.com.br/ws/{$cep}/json/");
+
+            if (!$response->successful()) {
+                throw new \Exception('Erro ao consultar ViaCEP');
+            }
+
+            $data = $response->json();
+
+            // Verificar se o CEP foi encontrado
+            if (isset($data['erro'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'CEP não encontrado. Por favor, preencha os dados manualmente.'
+                ], 404);
+            }
+
+            // Mapear resposta da ViaCEP para nosso formato
+            $endereco = [
+                'rua' => $data['logradouro'] ?? '',
+                'bairro' => $data['bairro'] ?? '',
+                'cidade' => $data['localidade'] ?? '',
+                'estado' => $data['uf'] ?? '',
+            ];
+
+            return response()->json([
+                'success' => true,
+                'endereco' => $endereco,
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Erro ao buscar CEP: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erro ao buscar CEP. Por favor, preencha os dados manualmente.'
+            ], 500);
+        }
     }
 
     /**
@@ -318,32 +406,40 @@ class PedidoController extends Controller
     public function salvarEndereco(Request $request)
     {
         $request->validate([
-            'cep' => 'required|string|size:8',
+            'cep' => 'required|string|min:8|max:9',
             'rua' => 'required|string|max:255',
             'numero' => 'required|string|max:20',
             'complemento' => 'nullable|string|max:255',
             'bairro' => 'required|string|max:255',
             'cidade' => 'required|string|max:255',
-            'estado' => 'required|string|size:2',
-            'principal' => 'boolean',
+            'estado' => 'required|string|min:2|max:50',
+            'tipo' => 'required|in:residencial,comercial,cobranca,entrega',
+            'principal' => 'nullable|boolean',
         ]);
 
         try {
-            // Se for principal, desmarcar outros endereços
-            if ($request->principal) {
-                Endereco::porUsuario(Auth::id())->update(['principal' => false]);
+            // Limpar CEP (remover hífen)
+            $cep = preg_replace('/[^0-9]/', '', $request->cep);
+
+            // Garantir que o estado está em maiúsculas e tem 2 caracteres
+            $estado = strtoupper($request->estado);
+            if (strlen($estado) > 2) {
+                // Se vier como nome completo, converter para sigla
+                $estado = $this->converterEstadoParaSigla($estado);
             }
 
             $endereco = Endereco::create([
                 'id_usuario' => Auth::id(),
-                'cep' => $request->cep,
-                'rua' => $request->rua,
+                'cep' => $cep,
+                'logradouro' => $request->rua, // Mapear 'rua' para 'logradouro'
                 'numero' => $request->numero,
-                'complemento' => $request->complemento,
+                'complemento' => $request->complemento ?? null,
                 'bairro' => $request->bairro,
                 'cidade' => $request->cidade,
-                'estado' => $request->estado,
-                'principal' => $request->principal ?? false,
+                'estado' => $estado,
+                'pais' => 'Brasil',
+                'tipo' => $request->tipo ?? 'residencial', // Usar o tipo selecionado pelo usuário
+                'ativo' => true,
             ]);
 
             return response()->json([
@@ -352,10 +448,129 @@ class PedidoController extends Controller
                 'message' => 'Endereço salvo com sucesso!'
             ]);
         } catch (\Exception $e) {
+            Log::error('Erro ao salvar endereço: ' . $e->getMessage());
+            Log::error('Stack trace: ' . $e->getTraceAsString());
+
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao salvar endereço. Tente novamente.'
-            ]);
+                'message' => 'Erro ao salvar endereço: ' . $e->getMessage()
+            ], 500);
         }
+    }
+
+    /**
+     * Converter nome do estado para sigla
+     */
+    private function converterEstadoParaSigla($estado)
+    {
+        $estados = [
+            'ACRE' => 'AC',
+            'AC' => 'AC',
+            'ALAGOAS' => 'AL',
+            'AL' => 'AL',
+            'AMAPÁ' => 'AP',
+            'AP' => 'AP',
+            'AMAZONAS' => 'AM',
+            'AM' => 'AM',
+            'BAHIA' => 'BA',
+            'BA' => 'BA',
+            'CEARÁ' => 'CE',
+            'CE' => 'CE',
+            'DISTRITO FEDERAL' => 'DF',
+            'DF' => 'DF',
+            'ESPÍRITO SANTO' => 'ES',
+            'ES' => 'ES',
+            'GOIÁS' => 'GO',
+            'GO' => 'GO',
+            'MARANHÃO' => 'MA',
+            'MA' => 'MA',
+            'MATO GROSSO' => 'MT',
+            'MT' => 'MT',
+            'MATO GROSSO DO SUL' => 'MS',
+            'MS' => 'MS',
+            'MINAS GERAIS' => 'MG',
+            'MG' => 'MG',
+            'PARÁ' => 'PA',
+            'PA' => 'PA',
+            'PARAÍBA' => 'PB',
+            'PB' => 'PB',
+            'PARANÁ' => 'PR',
+            'PR' => 'PR',
+            'PERNAMBUCO' => 'PE',
+            'PE' => 'PE',
+            'PIAUÍ' => 'PI',
+            'PI' => 'PI',
+            'RIO DE JANEIRO' => 'RJ',
+            'RJ' => 'RJ',
+            'RIO GRANDE DO NORTE' => 'RN',
+            'RN' => 'RN',
+            'RIO GRANDE DO SUL' => 'RS',
+            'RS' => 'RS',
+            'RONDÔNIA' => 'RO',
+            'RO' => 'RO',
+            'RORAIMA' => 'RR',
+            'RR' => 'RR',
+            'SANTA CATARINA' => 'SC',
+            'SC' => 'SC',
+            'SÃO PAULO' => 'SP',
+            'SP' => 'SP',
+            'SERGIPE' => 'SE',
+            'SE' => 'SE',
+            'TOCANTINS' => 'TO',
+            'TO' => 'TO',
+        ];
+
+        $estadoUpper = strtoupper($estado);
+        return $estados[$estadoUpper] ?? $estado;
+    }
+
+    /**
+     * Calcular opções de frete disponíveis
+     */
+    public function calcularFrete(Request $request)
+    {
+        $request->validate([
+            'endereco_id' => 'required|exists:enderecos,id',
+        ]);
+
+        $endereco = Endereco::find($request->endereco_id);
+
+        // Buscar itens do carrinho
+        $itensCarrinho = Carrinho::with('produto')
+            ->porUsuario(Auth::id())
+            ->get();
+
+        if ($itensCarrinho->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Carrinho vazio.'
+            ], 400);
+        }
+
+        $freteService = new FreteService();
+        $pesoTotal = $freteService->calcularPesoTotal($itensCarrinho);
+        $subtotal = $itensCarrinho->sum('subtotal');
+
+        // Buscar opções de frete
+        $opcoes = $freteService->calcularOpcoesFrete($endereco->cep, $pesoTotal, $subtotal);
+
+        // Verificar frete grátis
+        $freteGratis = $freteService->verificarFreteGratis($subtotal);
+
+        if ($freteGratis && $opcoes->count() > 0) {
+            // Adicionar opção de frete grátis
+            $opcoes = $opcoes->map(function ($opcao) {
+                $opcao['valor'] = 0;
+                $opcao['valor_formatado'] = 'Grátis';
+                $opcao['frete_gratis'] = true;
+                return $opcao;
+            });
+        }
+
+        return response()->json([
+            'success' => true,
+            'opcoes' => $opcoes,
+            'frete_gratis_disponivel' => $freteGratis,
+        ]);
     }
 }

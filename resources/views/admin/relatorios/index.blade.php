@@ -251,7 +251,7 @@
                                             'usuarios.nome',
                                             'usuarios.id',
                                             \DB::raw('COUNT(pedidos.id) as total_pedidos'),
-                                            \DB::raw('SUM(pedidos.valor_total) as valor_total'),
+                                            \DB::raw('SUM(pedidos.total) as valor_total'),
                                         )
                                         ->groupBy('usuarios.id', 'usuarios.nome')
                                         ->orderBy('valor_total', 'desc')

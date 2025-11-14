@@ -15,16 +15,25 @@ class Carrinho extends Model
         'id_usuario',
         'id_produto',
         'quantidade',
+        'preco_unitario',
+        'subtotal',
         'empresa_id',
     ];
 
     protected $casts = [
         'quantidade' => 'integer',
+        'preco_unitario' => 'decimal:2',
+        'subtotal' => 'decimal:2',
     ];
 
-    // Configurar timestamps personalizados
-    const CREATED_AT = 'criado_em';
-    const UPDATED_AT = null; // Não temos updated_at na tabela
+    // Usar timestamps padrão do Laravel (a tabela tem timestamps())
+    public $timestamps = true;
+
+    // Accessor para compatibilidade com código que usa criado_em
+    public function getCriadoEmAttribute()
+    {
+        return $this->created_at;
+    }
 
     // Relacionamentos
     public function empresa()

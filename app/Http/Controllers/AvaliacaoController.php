@@ -293,7 +293,7 @@ class AvaliacaoController extends Controller
         }
 
         try {
-            $avaliacao->update(['status' => 'rejeitada']);
+            $avaliacao->update(['status' => 'rejeitado']);
 
             // Atualizar média de avaliações do produto
             $this->atualizarMediaProduto($avaliacao->produto);

@@ -13,17 +13,22 @@ class Pagamento extends Model
 
     protected $fillable = [
         'id_pedido',
-        'valor',
-        'forma_pagamento',
+        'tipo',
         'status',
+        'valor',
+        'referencia_externa',
         'codigo_transacao',
+        'processado_em',
         'data_pagamento',
         'empresa_id',
     ];
 
     protected $casts = [
         'valor' => 'decimal:2',
+        'processado_em' => 'datetime',
         'data_pagamento' => 'datetime',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 
     // Relacionamentos
@@ -86,15 +91,22 @@ class Pagamento extends Model
         return 'R$ ' . number_format($this->valor, 2, ',', '.');
     }
 
-    public function getFormaPagamentoFormatadaAttribute()
+    public function getTipoFormatadoAttribute()
     {
-        $formas = [
+        $tipos = [
             'pix' => 'PIX',
             'cartao_credito' => 'Cartão de Crédito',
             'cartao_debito' => 'Cartão de Débito',
-            'boleto' => 'Boleto'
+            'boleto' => 'Boleto',
+            'reembolso' => 'Reembolso'
         ];
 
-        return $formas[$this->forma_pagamento] ?? $this->forma_pagamento;
+        return $tipos[$this->tipo] ?? $this->tipo;
+    }
+
+    // Alias para compatibilidade
+    public function getFormaPagamentoFormatadaAttribute()
+    {
+        return $this->tipo_formatado;
     }
 }

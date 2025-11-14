@@ -130,4 +130,24 @@ class Cupom extends Model
             $this->increment('usos_atuais');
         }
     }
+
+    // Método alias para podeUsar
+    public function isValido($valorPedido = 0)
+    {
+        return $this->podeUsar($valorPedido);
+    }
+
+    // Calcular desconto baseado no tipo do cupom
+    public function calcularDesconto($valorPedido)
+    {
+        if (!$this->podeUsar($valorPedido)) {
+            return 0;
+        }
+
+        if ($this->tipo === 'percentual') {
+            return ($valorPedido * $this->percentual) / 100;
+        }
+
+        return min($this->valor, $valorPedido); // Não pode desconto maior que o valor do pedido
+    }
 }

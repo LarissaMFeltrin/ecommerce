@@ -164,7 +164,7 @@ class Empresa extends Model
             'total_usuarios' => $this->usuarios()->count(),
             'total_produtos' => $this->produtos()->count(),
             'total_pedidos' => $this->pedidos()->count(),
-            'total_vendas' => $this->pedidos()->where('status', 'aprovado')->sum('valor_total'),
+            'total_vendas' => $this->pedidos()->where('status', 'aprovado')->sum('total'),
             'produtos_ativos' => $this->produtos()->where('ativo', true)->count(),
             'usuarios_ativos' => $this->usuarios()->where('ativo', true)->count(),
         ];
